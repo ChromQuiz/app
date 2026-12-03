@@ -4573,6 +4573,20 @@ body.page-admin .saved-answers-section #entry-list .entry-num-badge {
   min-width: 14em;
 }
 
+/* 参加者一覧の行は、押すと編集ダイアログが開く */
+#admin-entries-tbody tr.entry-row-editable {
+  cursor: pointer;
+}
+
+#admin-entries-tbody tr.entry-row-editable:hover td {
+  background: var(--surface-2);
+}
+
+#admin-entries-tbody tr.entry-row-editable:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
 /* エントリー内容の編集(運営が公開項目を直す)。直した項目の下に、元の入力を小さく添える */
 .entry-edit-target {
   margin-top: var(--sp-1);

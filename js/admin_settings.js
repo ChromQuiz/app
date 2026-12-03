@@ -1552,7 +1552,8 @@
 
         async function loadAdminEntries() {
             const tbody = document.getElementById('admin-entries-tbody');
-            setTableMessage(tbody, 9, '読み込み中…');
+            setTableMessage(tbody, 8, '読み込み中…');
+            bindAdminEntryRowEditing(tbody);
 
             try {
                 const [entries] = await Promise.all([
@@ -1563,7 +1564,7 @@
                 window._entriesRaw = Object.fromEntries(entries.map(e => [e.id, normalizeSupabaseEntry(e)]));
                 entryNumbers = entries.map(e => e.entry_number || e.entryNumber).sort((a, b) => a - b);
                 if (!entries.length) {
-                    setTableMessage(tbody, 9, '名簿データがありません。');
+                    setTableMessage(tbody, 8, '名簿データがありません。');
                     window.setAdminEntriesCount?.(0);
                     return;
                 }
@@ -1606,7 +1607,7 @@
                     }).catch(e => console.warn('復号鍵の後追い読み込みをスキップ:', e));
                 }
             } catch (e) {
-                setTableMessage(tbody, 9, `参加者一覧を読み込めませんでした。ページを再読み込みしてください。（詳細：${errorDetail(e)}）`, 'td-loading-error');
+                setTableMessage(tbody, 8, `参加者一覧を読み込めませんでした。ページを再読み込みしてください。（詳細：${errorDetail(e)}）`, 'td-loading-error');
             }
         }
 
@@ -1685,16 +1686,31 @@
                 statusTd.appendChild(createBadge('badge muted', '未受付'));
             }
 
-            const actionTd = appendAdminEntryCell(row, document.createDocumentFragment());
-            actionTd.classList.add('cell-status');
-            const editButton = document.createElement('button');
-            editButton.type = 'button';
-            editButton.className = 'btn secondary icon-btn link-btn-sm';
-            editButton.title = '編集';
-            editButton.setAttribute('aria-label', `受付番号 ${padNum(entry.entry_number)} のエントリー内容を編集`);
-            editButton.appendChild(createIcon('pen-to-square'));
-            editButton.addEventListener('click', () => openEntryEditModal(entry.id));
-            actionTd.appendChild(editButton);
+            // 行そのものを押すと、編集ダイアログを開く(操作のための列は作らない)。キーボードでは Tab で行を選び、Enter / Space
+            row.classList.add('entry-row-editable');
+            row.tabIndex = 0;
+            row.dataset.entryId = entry.id;
+            row.setAttribute('aria-label', `受付番号 ${padNum(entry.entry_number)} のエントリー内容を編集`);
+        }
+
+        // 一覧の行の操作は、表に 1 回だけ付ける(行を描き直しても、付け直さなくてよい)
+        function bindAdminEntryRowEditing(tbody) {
+            if (!tbody || tbody.dataset.editBound === 'true') return;
+            tbody.dataset.editBound = 'true';
+            tbody.addEventListener('click', (event) => {
+                const row = event.target.closest?.('tr.entry-row-editable');
+                if (!row) return;
+                // メールアドレスなどを選んでコピーしているときは、開かない
+                if (String(window.getSelection?.() || '').length > 0) return;
+                openEntryEditModal(row.dataset.entryId);
+            });
+            tbody.addEventListener('keydown', (event) => {
+                const row = event.target.closest?.('tr.entry-row-editable');
+                if (!row || event.target !== row) return;
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                openEntryEditModal(row.dataset.entryId);
+            });
         }
 
         async function hydrateAdminEntryPII(rows, privJwk) {

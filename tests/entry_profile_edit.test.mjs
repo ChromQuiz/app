@@ -186,7 +186,13 @@ describe('運営の画面', () => {
   it('編集ダイアログがあり、元の入力と履歴を出す。文字は textContent で入れる', () => {
     expect(html).toContain('id="entry-edit-modal"');
     expect(html).toContain('id="entry-edit-history-list"');
-    expect(html).toMatch(/<th>操作<\/th>/);
+    // 操作のための列は作らず、行を押すと開く(キーボードでも開ける)
+    const entriesTable = html.slice(html.indexOf('<h2>参加者一覧</h2>'), html.indexOf('id="admin-entries-tbody"'));
+    expect(entriesTable).toContain('<th>状態</th>');
+    expect(entriesTable).not.toContain('<th>操作</th>');
+    expect(settings).toContain("row.classList.add('entry-row-editable');");
+    expect(settings).toContain('row.tabIndex = 0;');
+    expect(settings).toMatch(/event\.key !== 'Enter' && event\.key !== ' '/);
     expect(html).toMatch(/<script defer src="js\/entry_profile_history\.js\?v=\d+"><\/script>\s*<script defer src="js\/admin_settings\.js/);
     const block = settings.slice(settings.indexOf('// エントリー内容の編集(公開項目の4つ)'), settings.indexOf('// 繰り上げ通知は、サーバーが宛先を復号して自動で送る。'));
     expect(block.length).toBeGreaterThan(1000);
