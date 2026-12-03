@@ -8,6 +8,8 @@ Supabase migrations in `supabase/migrations/` are the source of truth for schema
 - `project_members`: owner/admin/scorer membership and status.
 - `entries`: participant records. Sensitive fields are restricted and encrypted.
 - `public_entry_list`: sanitized public list used by `entry_list.html`.
+- `entry_profile_history`: append-only log of changes to the four public entry fields (`entry_name`, `affiliation`, `grade`, `message`). An `after update` trigger on `entries` writes one row per changed field (old value, new value, `actor_kind` = staff / participant / system, staff member id). Nobody can update or delete rows (guard trigger + no write grants, service_role included); rows go away only when the entry or project is deleted (cascade). Readable by project owners/admins only. The participant's original input is the oldest row's `old_value` for that field. Migration `202612030001_entry_profile_history.sql`.
+- `admin_update_entry_profile(entry_id, entry_name, affiliation, grade, message)`: the only way staff change those fields (owner/admin, same length limits as `ENTRY_LIMITS`, grade must be a form option). The same migration removes `authenticated`'s direct `update` on `entries` and the `entries_update_admin` policy; all entry writes now go through security-definer RPCs or Edge Functions.
 - `answer_pages`: uploaded scanned pages and answer-cell region metadata.
 - Storage buckets `answer-pages` and `answer-cells`: private answer images.
 - Storage bucket `site-card`: the one public image (`card.jpg`) used as `og:image` on public pages. Readable by anyone; only active owners/admins of any project can overwrite it (no delete). Migration `202611060001_site_card_image.sql`.

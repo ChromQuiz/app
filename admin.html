@@ -13,13 +13,13 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=71"></script>
+    <script defer src="js/supabase_api.js?v=72"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=41"></script>
     <script defer src="js/shared.js?v=7"></script>
     <link rel="stylesheet" href="css/design_system.css?v=114">
-    <link rel="stylesheet" href="css/pages.css?v=204">
+    <link rel="stylesheet" href="css/pages.css?v=205">
 </head>
 
 <body class="page-admin">
@@ -278,10 +278,11 @@
                                         <th>メール</th>
                                         <th>運営への連絡</th>
                                         <th>状態</th>
+                                        <th>操作</th>
                                     </tr>
                                 </thead>
                                 <tbody id="admin-entries-tbody">
-                                    <tr><td colspan="8" class="loading-state">読み込み中…</td></tr>
+                                    <tr><td colspan="9" class="loading-state">読み込み中…</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -648,6 +649,60 @@
     <canvas id="work-canvas" class="hidden-canvas"></canvas>
     <canvas id="transform-canvas" class="hidden-canvas"></canvas>
 
+    <!-- エントリー内容の編集モーダル(公開項目の4つ。元の入力は変更履歴に残る) -->
+    <div class="modal-backdrop admin-entry-modal-backdrop" id="entry-edit-modal" hidden>
+        <div class="admin-entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-edit-modal-title">
+            <div class="admin-entry-modal-head">
+                <div>
+                    <h2 id="entry-edit-modal-title">エントリー内容を編集</h2>
+                    <p class="entry-edit-target" id="entry-edit-target"></p>
+                </div>
+                <button type="button" class="icon-button" data-action="close-entry-edit-modal" aria-label="閉じる"><span data-icon="xmark" aria-hidden="true"></span></button>
+            </div>
+            <form id="entry-edit-form" novalidate>
+                <div class="form-group">
+                    <label class="required" for="entry-edit-entryName">エントリーネーム</label>
+                    <input type="text" id="entry-edit-entryName" maxlength="20" required>
+                    <div class="entry-edit-original" id="entry-edit-entryName-original" hidden></div>
+                </div>
+                <div class="form-group">
+                    <label class="required" for="entry-edit-affiliation">所属教育機関</label>
+                    <input type="text" id="entry-edit-affiliation" maxlength="20" required>
+                    <div class="entry-edit-original" id="entry-edit-affiliation-original" hidden></div>
+                </div>
+                <div class="form-group">
+                    <label class="required" for="entry-edit-grade">学年</label>
+                    <select id="entry-edit-grade" required>
+                        <option value="１年">１年</option>
+                        <option value="２年">２年</option>
+                        <option value="３年">３年</option>
+                        <option value="４年">４年</option>
+                        <option value="５年">５年</option>
+                        <option value="６年">６年</option>
+                        <option value="非公開">非公開</option>
+                    </select>
+                    <div class="entry-edit-original" id="entry-edit-grade-original" hidden></div>
+                </div>
+                <div class="form-group">
+                    <label for="entry-edit-message">意気込み</label>
+                    <input type="text" id="entry-edit-message" maxlength="100">
+                    <div class="entry-edit-original" id="entry-edit-message-original" hidden></div>
+                </div>
+                <p class="hint">参加者の元の入力と変更の履歴は、消えずに残ります。参加者がマイページで同じ項目を書き換えたときは、参加者の変更が優先されます。</p>
+                <div class="admin-entry-modal-actions">
+                    <button type="button" class="btn secondary" data-action="close-entry-edit-modal">キャンセル</button>
+                    <button type="submit" class="btn" id="entry-edit-submit"><span data-icon="check" aria-hidden="true"></span> 保存する</button>
+                </div>
+                <div class="page-msg" id="entry-edit-status" aria-live="polite"></div>
+            </form>
+            <section class="entry-edit-history" aria-labelledby="entry-edit-history-title">
+                <h3 id="entry-edit-history-title">変更の履歴</h3>
+                <ol class="entry-edit-history-list" id="entry-edit-history-list"></ol>
+                <p class="text-muted-sm" id="entry-edit-history-empty">まだ変更はありません。</p>
+            </section>
+        </div>
+    </div>
+
     <!-- 代理エントリーモーダル -->
     <div class="modal-backdrop admin-entry-modal-backdrop" id="admin-entry-modal" hidden>
         <div class="admin-entry-modal" role="dialog" aria-modal="true" aria-labelledby="admin-entry-modal-title">
@@ -749,11 +804,12 @@
         </div>
     </div>
 
-    <script defer src="js/admin.js?v=71"></script>
+    <script defer src="js/admin.js?v=72"></script>
     <script defer src="js/upload_validation.js?v=7"></script>
     <script defer src="js/admin_scan.js?v=26"></script>
-    <script defer src="js/admin_stats.js?v=29"></script>
+    <script defer src="js/admin_stats.js?v=30"></script>
     <script defer src="js/admin_graded_pdf.js?v=15"></script>
-    <script defer src="js/admin_settings.js?v=72"></script>
+    <script defer src="js/entry_profile_history.js?v=1"></script>
+    <script defer src="js/admin_settings.js?v=73"></script>
 </body>
 </html>

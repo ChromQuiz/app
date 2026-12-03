@@ -10,7 +10,7 @@ import { SigningConfigError } from '../_shared/signing.ts';
 import { clientIp, clientIpHash } from '../_shared/rate_limit.ts';
 import { logServiceEvent } from '../_shared/audit.ts';
 import { isEntryWindowOpen } from '../_shared/entry_window.ts';
-import { validateEntryInput } from '../_shared/entry_profile.ts';
+import { mergeParticipantProfile, validateEntryInput } from '../_shared/entry_profile.ts';
 import { triggerPromotionNotices } from '../_shared/promotion_notice.ts';
 
 type PublicProfile = {
@@ -33,10 +33,13 @@ Deno.serve(withCors(async (req) => {
       projectId,
       encryptedPii,
       publicProfile,
+      baseProfile,
     }: {
       projectId?: string;
       encryptedPii?: string;
       publicProfile?: PublicProfile;
+      // フォームを開いたときの値。これと同じ欄は「触っていない」ので、運営が直した今の値を残す
+      baseProfile?: PublicProfile;
     } = body;
 
     if (!projectId) {
@@ -89,14 +92,24 @@ Deno.serve(withCors(async (req) => {
     if (inputError) return jsonResponse({ error: inputError }, 400);
 
     const profile = publicProfile || {};
+    const merged = mergeParticipantProfile(
+      {
+        entryName: entry.entry_name,
+        affiliation: entry.affiliation,
+        grade: entry.grade,
+        message: entry.message,
+      },
+      profile,
+      baseProfile && typeof baseProfile === 'object' ? baseProfile : null,
+    );
     const { data: updated, error: updateError } = await supabase
       .from('entries')
       .update({
         encrypted_pii: encryptedPii,
-        entry_name: profile.entryName || null,
-        affiliation: profile.affiliation || null,
-        grade: profile.grade || null,
-        message: profile.message || null,
+        entry_name: merged.entryName,
+        affiliation: merged.affiliation,
+        grade: merged.grade,
+        message: merged.message,
         inquiry: profile.inquiry || null,
         is_chubu: Boolean(profile.isChubu),
       })

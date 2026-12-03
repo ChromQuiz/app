@@ -165,8 +165,9 @@
                         const pii = JSON.parse(jsonStr);
                         familyName = pii.familyName || '';
                         firstName = pii.firstName || '';
-                        affiliation = pii.affiliation || '';
-                        grade = pii.grade || '';
+                        // 所属・学年は、運営が直した今の値(列)を優先する(暗号化した入力には、運営の修正が入っていない)
+                        affiliation = v.affiliation || pii.affiliation || '';
+                        grade = v.grade || pii.grade || '';
                     } catch(e) {}
                 } else {
                     // PII復号不可の場合、公開フィールドのみ使用

@@ -740,6 +740,31 @@ const CIQSupabaseAPI = {
         return data || [];
     },
 
+    // 運営がエントリーの公開項目（エントリーネーム・所属・学年・意気込み）を直す。元の入力は変更履歴に残る(DB のトリガー)
+    async adminUpdateEntryProfile(entryId, profile) {
+        const { data, error } = await this.client()
+            .rpc('admin_update_entry_profile', {
+                p_entry_id: entryId,
+                p_entry_name: profile.entryName ?? null,
+                p_affiliation: profile.affiliation ?? null,
+                p_grade: profile.grade ?? null,
+                p_message: profile.message ?? null,
+            })
+            .single();
+        if (error) throw error;
+        return data;
+    },
+
+    // 大会の全員分の変更履歴を、古い順に。運営の修正の有無と、元の入力を出すのに使う(読めるのは管理者だけ)
+    async listEntryProfileHistory(projectId) {
+        return selectAllRows((from, to) => this.client()
+            .from('entry_profile_history')
+            .select('id, entry_id, field, old_value, new_value, actor_kind, actor_member_id, created_at')
+            .eq('project_id', projectId)
+            .order('id', { ascending: true })
+            .range(from, to));
+    },
+
     // 送信待ちの繰り上げ通知を、サーバーに送らせる（宛先の復号もサーバー側）
     async processPromotionNotices(projectId) {
         return this.invokeAuthedFunction('send-email', { type: 'process_promotions', projectId });

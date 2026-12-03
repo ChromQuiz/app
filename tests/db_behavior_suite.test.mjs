@@ -23,7 +23,7 @@ describe('db_behavior.sql', () => {
   });
 
   it('機能一覧の DB-01〜DB-24 の主な項目を確かめている', () => {
-    for (const id of ['DB-01', 'DB-02', 'DB-03', 'DB-04', 'DB-05', 'DB-06', 'DB-07', 'DB-08', 'DB-09', 'DB-10', 'DB-10a', 'DB-11', 'DB-12', 'DB-13', 'DB-14', 'DB-15', 'DB-16', 'DB-17', 'DB-18', 'DB-19', 'DB-20', 'DB-21', 'DB-24']) {
+    for (const id of ['DB-01', 'DB-02', 'DB-03', 'DB-04', 'DB-05', 'DB-06', 'DB-07', 'DB-08', 'DB-09', 'DB-10', 'DB-10a', 'DB-11', 'DB-12', 'DB-13', 'DB-14', 'DB-15', 'DB-16', 'DB-17', 'DB-18', 'DB-19', 'DB-20', 'DB-21', 'DB-24', 'DB-30']) {
       expect(sql, id).toContain(`'${id} `);
     }
   });

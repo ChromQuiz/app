@@ -6,7 +6,7 @@ A detailed, checkable inventory of every feature (conditions, expected behavior,
 
 - Project creation and settings.
 - Entry period and disclosure period controls.
-- Participant list management.
+- Participant list management, including staff correction of entry name / affiliation / grade / message with the original input and change history kept (admin entry list → edit button).
 - Waitlist promotion handling.
 - Terms and participant email notification settings.
 - Project reset.

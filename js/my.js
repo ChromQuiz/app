@@ -578,7 +578,17 @@ function renderSummary() {
 
 // ---------- 編集 ----------
 
+// フォームを開いたときの値。保存のときに一緒に送り、サーバーは「ここから変えた欄」だけを書く
+// (開いたあとに運営が直した欄を、触っていないのに古い値で上書きしないため)。
+let editBaseProfile = null;
+
 function openEdit() {
+    editBaseProfile = {
+        entryName: myEntryData.entryName || '',
+        affiliation: myEntryData.affiliation || '',
+        grade: myEntryData.grade || '',
+        message: myEntryData.message || '',
+    };
     el('e-affiliation').value = myEntryData.affiliation || '';
     el('e-grade').value = myEntryData.grade || '';
     document.querySelector('#e-grade')?.dispatchEvent(new Event('change'));
@@ -632,6 +642,7 @@ async function saveEdit(event) {
             publicProfile: {
                 entryName, affiliation, grade, message, inquiry, isChubu,
             },
+            ...(editBaseProfile ? { baseProfile: editBaseProfile } : {}),
         });
 
         let mailSent = true;

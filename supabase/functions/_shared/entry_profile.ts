@@ -47,3 +47,37 @@ export function validateEntryInput(
   }
   return null;
 }
+
+// 運営が直せる 4 項目（admin_update_entry_profile と同じ）。参加者の編集では、ここだけ「開いたときから変えた欄」を見る。
+export const STAFF_EDITABLE_FIELDS = ['entryName', 'affiliation', 'grade', 'message'] as const;
+type StaffEditableField = typeof STAFF_EDITABLE_FIELDS[number];
+
+function normalized(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * 参加者の編集で、運営の修正を守る。
+ *
+ * 参加者がフォームを開いたときの値（base）と、送ってきた値（submitted）が同じ欄は「触っていない」ので、今の値（current）を残す。
+ * これで、参加者がフォームを開いたあとに運営が直した欄を、古い値で上書きしない。
+ * 参加者が書き換えた欄は、運営が直した欄でも参加者の値を使う（参加者の変更を優先する）。
+ * base が無い（古い画面からの送信）ときは、これまでどおり送ってきた値をそのまま使う。
+ */
+export function mergeParticipantProfile(
+  current: Record<StaffEditableField, string | null | undefined>,
+  submitted: Record<string, unknown> | null | undefined,
+  base: Record<string, unknown> | null | undefined,
+): Record<StaffEditableField, string | null> {
+  const out = {} as Record<StaffEditableField, string | null>;
+  const hasBase = Boolean(base) && typeof base === 'object';
+  for (const key of STAFF_EDITABLE_FIELDS) {
+    const next = normalized(submitted?.[key]);
+    if (hasBase && next === normalized(base?.[key])) {
+      out[key] = current[key] ?? null;
+    } else {
+      out[key] = next || null;
+    }
+  }
+  return out;
+}

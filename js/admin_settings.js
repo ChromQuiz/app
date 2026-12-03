@@ -1535,16 +1535,35 @@
             }
         };
 
+        // エントリーの公開項目の変更履歴(運営の修正・参加者の編集)。一覧の「元：…」と、編集ダイアログの履歴に使う。
+        // 読めなくても(古い DB など)、一覧はこれまでどおり出す。
+        let entryProfileHistory = new Map();
+        const adminEntryRowRefs = new Map();   // entryId → { row, pii }(1行だけ描き直すため)
+
+        async function loadEntryProfileHistory() {
+            try {
+                const rows = await CIQSupabaseAPI.listEntryProfileHistory(projectId);
+                entryProfileHistory = CIQEntryProfileHistory.summarize(rows);
+            } catch (e) {
+                console.warn('エントリーの変更履歴を読み込めませんでした:', e);
+                entryProfileHistory = new Map();
+            }
+        }
+
         async function loadAdminEntries() {
             const tbody = document.getElementById('admin-entries-tbody');
-            setTableMessage(tbody, 8, '読み込み中…');
+            setTableMessage(tbody, 9, '読み込み中…');
 
             try {
-                const entries = getCachedAdminEntries() || await CIQSupabaseAPI.listEntriesForAdmin(projectId);
+                const [entries] = await Promise.all([
+                    getCachedAdminEntries() || CIQSupabaseAPI.listEntriesForAdmin(projectId),
+                    loadEntryProfileHistory(),
+                ]);
+                adminEntryRowRefs.clear();
                 window._entriesRaw = Object.fromEntries(entries.map(e => [e.id, normalizeSupabaseEntry(e)]));
                 entryNumbers = entries.map(e => e.entry_number || e.entryNumber).sort((a, b) => a - b);
                 if (!entries.length) {
-                    setTableMessage(tbody, 8, '名簿データがありません。');
+                    setTableMessage(tbody, 9, '名簿データがありません。');
                     window.setAdminEntriesCount?.(0);
                     return;
                 }
@@ -1566,6 +1585,7 @@
                     if (v.status === 'canceled') tr.classList.add('member-row-canceled');
                     if (v.status === 'waitlist') tr.classList.add('member-row-waitlist');
                     appendAdminEntryRow(tr, v, null);
+                    adminEntryRowRefs.set(v.id, { row: tr, pii: null });
                     if (v.encrypted_pii) rowsToHydrate.push({ row: tr, entry: v });
                     fragment.appendChild(tr);
                     if (fragment.childNodes.length >= 20) {
@@ -1586,7 +1606,7 @@
                     }).catch(e => console.warn('復号鍵の後追い読み込みをスキップ:', e));
                 }
             } catch (e) {
-                setTableMessage(tbody, 8, `参加者一覧を読み込めませんでした。ページを再読み込みしてください。（詳細：${errorDetail(e)}）`, 'td-loading-error');
+                setTableMessage(tbody, 9, `参加者一覧を読み込めませんでした。ページを再読み込みしてください。（詳細：${errorDetail(e)}）`, 'td-loading-error');
             }
         }
 
@@ -1633,9 +1653,15 @@
             appendStackedText(nameInfo, fullName, fullKana || encryptedStatus);
             appendAdminEntryCell(row, nameInfo);
 
-            appendAdminEntryCell(row, pii?.entryName || entry.entry_name || '');
-            appendAdminEntryCell(row, pii?.affiliation || entry.affiliation || '');
-            appendAdminEntryCell(row, pii?.grade || entry.grade || '');
+            // 公開項目(エントリーネーム・所属・学年)は、運営が直した今の値(entries の列)を出す。
+            // 暗号化した個人情報の中の値は、参加者が最後に送った入力なので、運営の修正が入っていない。
+            const history = entryProfileHistory.get(entry.id);
+            for (const [column, piiKey] of [['entry_name', 'entryName'], ['affiliation', 'affiliation'], ['grade', 'grade']]) {
+                const value = entry[column] ?? pii?.[piiKey] ?? '';
+                const cell = document.createDocumentFragment();
+                appendStackedText(cell, value, CIQEntryProfileHistory.originalNote(history, column, value), '');
+                appendAdminEntryCell(row, cell);
+            }
 
             const emailInfo = document.createDocumentFragment();
             appendStackedText(emailInfo, pii?.email || '', pii?.email ? '' : encryptedStatus);
@@ -1659,6 +1685,16 @@
                 statusTd.appendChild(createBadge('badge muted', '未受付'));
             }
 
+            const actionTd = appendAdminEntryCell(row, document.createDocumentFragment());
+            actionTd.classList.add('cell-status');
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'btn secondary icon-btn link-btn-sm';
+            editButton.title = '編集';
+            editButton.setAttribute('aria-label', `受付番号 ${padNum(entry.entry_number)} のエントリー内容を編集`);
+            editButton.appendChild(createIcon('pen-to-square'));
+            editButton.addEventListener('click', () => openEntryEditModal(entry.id));
+            actionTd.appendChild(editButton);
         }
 
         async function hydrateAdminEntryPII(rows, privJwk) {
@@ -1669,12 +1705,230 @@
                     const pii = JSON.parse(await AppCrypto.decryptRSA(entry.encrypted_pii, privJwk));
                     row.textContent = '';
                     appendAdminEntryRow(row, entry, pii);
+                    const ref = adminEntryRowRefs.get(entry.id);
+                    if (ref?.row === row) ref.pii = pii;
                 } catch (e) {
                     console.warn('PII復号をスキップ:', e);
                 }
                 await yieldToBrowser();
             }
             requestPromotionNotices(rows.map(({ entry }) => entry));
+        }
+
+        // ============================
+        // エントリー内容の編集(公開項目の4つ)
+        // ============================
+        // 直した値は entries の列に入り、公開の一覧・受付・マイページ・成績照会に、そのまま出る。
+        // 元の入力と変更の履歴は、DB が entry_profile_history に必ず残す(書き換え・削除はできない)。
+
+        let entryEditTargetId = null;
+        let entryEditReturnFocus = null;
+        let entryEditWasScrollLocked = false;
+        let entryEditSubmitting = false;
+
+        function getEntryEditModal() {
+            return document.getElementById('entry-edit-modal');
+        }
+
+        function setEntryEditStatus(message, type = '') {
+            const el = document.getElementById('entry-edit-status');
+            if (!el) return;
+            if (message) setPageMessage(el, message, type || 'info');
+            else clearPageMessage(el);
+        }
+
+        function setEntryEditSubmitting(isSubmitting) {
+            entryEditSubmitting = Boolean(isSubmitting);
+            const submit = document.getElementById('entry-edit-submit');
+            if (!submit) return;
+            submit.disabled = entryEditSubmitting;
+            submit.textContent = '';
+            submit.append(createIcon(entryEditSubmitting ? 'spinner' : 'check'), document.createTextNode(entryEditSubmitting ? ' 保存中…' : ' 保存する'));
+        }
+
+        // 学年が選択肢にない昔の値のときは、その値も選べるようにしておく(変えないまま保存できるように)
+        function setEntryEditGrade(value) {
+            const select = document.getElementById('entry-edit-grade');
+            if (!select) return;
+            select.querySelectorAll('option[data-legacy]').forEach(option => option.remove());
+            if (value && !CIQEntryProfileHistory.GRADES.includes(value)) {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = value;
+                option.dataset.legacy = 'true';
+                select.prepend(option);
+            }
+            select.value = value || '';
+            // 見た目を作り直している選択部品(ui.js)に、値が変わったことを伝える
+            select.dispatchEvent(new Event('change'));
+        }
+
+        function setEntryEditField(field, value) {
+            if (field.key === 'grade') setEntryEditGrade(value);
+            else document.getElementById(`entry-edit-${field.key}`).value = value || '';
+        }
+
+        // 各項目の下に「元の入力：…」と「元に戻す」を出す(今の値が元の入力と違うときだけ)
+        function renderEntryEditOriginals(entry, history) {
+            for (const field of CIQEntryProfileHistory.FIELDS) {
+                const box = document.getElementById(`entry-edit-${field.key}-original`);
+                if (!box) continue;
+                box.textContent = '';
+                const info = history?.[field.column];
+                const original = info ? (info.original ?? '') : null;
+                if (info === undefined || String(original).trim() === String(entry[field.column] ?? '').trim()) {
+                    box.hidden = true;
+                    continue;
+                }
+                const label = document.createElement('span');
+                label.textContent = `元の入力：${original || '（空欄）'}`;
+                const restore = document.createElement('button');
+                restore.type = 'button';
+                restore.className = 'btn ghost entry-edit-restore';
+                restore.append(createIcon('rotate-left'), document.createTextNode(' 元に戻す'));
+                restore.addEventListener('click', () => {
+                    setEntryEditField(field, original);
+                    document.getElementById(`entry-edit-${field.key}`)?.focus();
+                });
+                box.append(label, restore);
+                box.hidden = false;
+            }
+        }
+
+        function renderEntryEditHistory(history) {
+            const list = document.getElementById('entry-edit-history-list');
+            const empty = document.getElementById('entry-edit-history-empty');
+            if (!list) return;
+            list.textContent = '';
+            const rows = Object.values(history || {}).flatMap(info => info.changes)
+                .sort((a, b) => Number(b.id) - Number(a.id));
+            for (const row of rows) {
+                const change = CIQEntryProfileHistory.describeChange(row);
+                const li = document.createElement('li');
+                const meta = document.createElement('div');
+                meta.className = 'entry-edit-history-meta';
+                meta.textContent = `${change.time}　${change.actor}　${change.label}`;
+                const diff = document.createElement('div');
+                diff.className = 'entry-edit-history-diff';
+                const from = document.createElement('span');
+                from.className = 'entry-edit-history-from';
+                from.textContent = change.from;
+                const to = document.createElement('span');
+                to.textContent = change.to;
+                diff.append(from, document.createTextNode(' → '), to);
+                li.append(meta, diff);
+                list.appendChild(li);
+            }
+            list.hidden = rows.length === 0;
+            if (empty) empty.hidden = rows.length > 0;
+        }
+
+        function openEntryEditModal(entryId) {
+            const modal = getEntryEditModal();
+            const entry = window._entriesRaw?.[entryId];
+            if (!modal || !entry) return;
+            entryEditTargetId = entryId;
+            entryEditReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            entryEditWasScrollLocked = document.body.classList.contains('body-scroll-locked');
+
+            const pii = adminEntryRowRefs.get(entryId)?.pii;
+            const fullName = [pii?.familyName, pii?.firstName].filter(Boolean).join(' ');
+            document.getElementById('entry-edit-target').textContent =
+                [`受付番号 ${padNum(entry.entry_number)}`, fullName].filter(Boolean).join('　');
+            for (const field of CIQEntryProfileHistory.FIELDS) setEntryEditField(field, entry[field.column]);
+            const history = entryProfileHistory.get(entryId);
+            renderEntryEditOriginals(entry, history);
+            renderEntryEditHistory(history);
+            setEntryEditStatus('');
+            setEntryEditSubmitting(false);
+
+            modal.hidden = false;
+            document.body.classList.add('body-scroll-locked');
+            modal.addEventListener('keydown', handleEntryEditModalKeydown);
+            if (modal.dataset.backdropBound !== 'true') {
+                modal.dataset.backdropBound = 'true';
+                modal.addEventListener('click', (event) => {
+                    if (event.target === modal) closeEntryEditModal();
+                });
+            }
+            requestAnimationFrame(() => modal.classList.add('visible'));
+            document.getElementById('entry-edit-affiliation')?.focus();
+        }
+
+        function handleEntryEditModalKeydown(event) {
+            const dialog = getEntryEditModal()?.querySelector('[role="dialog"]');
+            if (!dialog) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeEntryEditModal();
+                return;
+            }
+            if (typeof trapFocusWithin === 'function') trapFocusWithin(event, dialog);
+        }
+
+        function closeEntryEditModal() {
+            const modal = getEntryEditModal();
+            if (!modal || entryEditSubmitting) return;
+            modal.removeEventListener('keydown', handleEntryEditModalKeydown);
+            modal.classList.remove('visible');
+            entryEditTargetId = null;
+            setTimeout(() => {
+                modal.hidden = true;
+                if (!entryEditWasScrollLocked) document.body.classList.remove('body-scroll-locked');
+                if (entryEditReturnFocus?.isConnected) entryEditReturnFocus.focus();
+                entryEditReturnFocus = null;
+            }, 160);
+        }
+
+        function readEntryEditForm() {
+            const values = {};
+            for (const field of CIQEntryProfileHistory.FIELDS) {
+                values[field.key] = document.getElementById(`entry-edit-${field.key}`)?.value?.trim() || '';
+            }
+            return values;
+        }
+
+        async function submitEntryEditForm(event) {
+            event?.preventDefault();
+            const entry = window._entriesRaw?.[entryEditTargetId];
+            if (!entry || entryEditSubmitting) return;
+            const values = readEntryEditForm();
+            const message = CIQEntryProfileHistory.validate(values, entry.grade);
+            if (message) {
+                setEntryEditStatus(message, 'error');
+                return;
+            }
+            if (!CIQEntryProfileHistory.changedFields(values, entry).length) {
+                closeEntryEditModal();
+                return;
+            }
+
+            setEntryEditSubmitting(true);
+            setEntryEditStatus('保存しています…', 'info');
+            try {
+                const updated = await CIQSupabaseAPI.adminUpdateEntryProfile(entry.id, values);
+                Object.assign(entry, {
+                    entry_name: updated.entry_name,
+                    entryName: updated.entry_name,
+                    affiliation: updated.affiliation,
+                    grade: updated.grade,
+                    message: updated.message,
+                });
+                // 集計の名簿(admin_stats.js)は、この入れ物が同じなら作り直さない。新しい入れ物にして、直した値を使わせる
+                window._entriesRaw = { ...window._entriesRaw };
+                await loadEntryProfileHistory();
+                const ref = adminEntryRowRefs.get(entry.id);
+                if (ref?.row?.isConnected) {
+                    ref.row.textContent = '';
+                    appendAdminEntryRow(ref.row, entry, ref.pii);
+                }
+                setEntryEditSubmitting(false);
+                closeEntryEditModal();
+                showAdminToast('エントリー内容を更新しました。', 'success');
+            } catch (e) {
+                setEntryEditSubmitting(false);
+                setEntryEditStatus(describeError(e, 'エントリー内容を更新できませんでした。'), 'error');
+            }
         }
 
         // 繰り上げ通知は、サーバーが宛先を復号して自動で送る。ここでは「送信待ち」があるときに、取りこぼしを拾うよう依頼するだけ。
@@ -1708,7 +1962,9 @@
                 const stat = v.status === 'canceled' ? 'canceled' : v.status === 'waitlist' ? 'waitlist' : v.checkedIn ? 'checkedIn' : 'registered';
                 rows.push([
                     v.entryNumber, csvCell(pii.familyName), csvCell(pii.firstName), csvCell(pii.familyNameKana), csvCell(pii.firstNameKana),
-                    csvCell(pii.email), csvCell(pii.affiliation), csvCell(pii.grade), csvCell(pii.entryName), csvCell(pii.message),
+                    // 公開項目は、運営が直した今の値(列)。列が空のときだけ、暗号化した入力の値
+                    csvCell(pii.email), csvCell(v.affiliation ?? pii.affiliation), csvCell(v.grade ?? pii.grade),
+                    csvCell(v.entry_name ?? pii.entryName), csvCell(v.message ?? pii.message),
                     csvCell(pii.inquiry), stat, csvCell(v.uuid || v.id)
                 ]);
             }
@@ -1763,6 +2019,7 @@
         }
 
         document.getElementById('admin-entry-form')?.addEventListener('submit', submitAdminEntryForm);
+        document.getElementById('entry-edit-form')?.addEventListener('submit', submitEntryEditForm);
         document.getElementById('admin-entry-email')?.addEventListener('change', (event) => {
             event.target.value = normalizeEmailInput(event.target.value);
         });
