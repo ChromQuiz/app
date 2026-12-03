@@ -43,7 +43,8 @@ using (public.has_project_role(project_id, array['owner', 'admin']));
 revoke all on public.entry_profile_history from public, anon, authenticated, service_role;
 grant select on public.entry_profile_history to authenticated, service_role;
 
--- 記録は書き換えられない。削除は、元のエントリーが消えたとき（cascade）だけ通す。
+-- 記録は書き換えられない。削除は、元のエントリーか大会が消えたとき（cascade）だけ通す。
+-- 大会を消すと、記録は entries 経由と project_id 経由の 2 本の cascade で消える。どちらが先に動いても止めないよう、両方を見る。
 create or replace function public.guard_entry_profile_history()
 returns trigger
 language plpgsql
@@ -53,7 +54,8 @@ begin
   if tg_op = 'UPDATE' then
     raise exception 'entry_profile_history is append-only' using errcode = '42501';
   end if;
-  if exists (select 1 from public.entries e where e.id = old.entry_id) then
+  if exists (select 1 from public.entries e where e.id = old.entry_id)
+     and exists (select 1 from public.projects p where p.id = old.project_id) then
     raise exception 'entry_profile_history is append-only' using errcode = '42501';
   end if;
   return old;

@@ -216,7 +216,7 @@ describe('migration 202612030001_entry_profile_history', () => {
     expect(sql).toMatch(/entry_id uuid not null references public\.entries\(id\) on delete cascade/);
     expect(sql).toMatch(/project_id text not null references public\.projects\(id\) on delete cascade/);
     expect(sql).toMatch(/before update or delete on public\.entry_profile_history/);
-    expect(sql).toMatch(/if exists \(select 1 from public\.entries e where e\.id = old\.entry_id\) then\s*raise exception 'entry_profile_history is append-only'/);
+    expect(sql).toMatch(/if exists \(select 1 from public\.entries e where e\.id = old\.entry_id\)\s*and exists \(select 1 from public\.projects p where p\.id = old\.project_id\) then\s*raise exception 'entry_profile_history is append-only'/);
   });
 
   it('記録はトリガーで取る（どの経路の変更も飛ばせない）。個人情報の列は記録しない', () => {

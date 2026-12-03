@@ -792,6 +792,19 @@ select pg_temp.chk('DB-30 表の所有者でも、記録は書き換え・削除
 delete from public.entries where project_id='zz-t' and entry_number=9001;
 select pg_temp.chk('DB-30 エントリーそのものを消すと、その記録も消える',
   (select count(*) from public.entry_profile_history where project_id='zz-t') = 0);
+insert into public.projects(id, name, rsa_public_key, rsa_private_key_encrypted, created_by)
+  values ('zz-d', 'x', '{}'::jsonb, 'enc', 'a0000000-0000-4000-8000-000000000001');
+insert into public.entries(project_id, entry_number, encrypted_pii, email_hash_v2, disclosure_password_hash_v2, entry_name, affiliation)
+  values ('zz-d', 1, 'enc', 'zz-h-d1', 'zz-d-d1', 'D1', '開成高等学校');
+update public.entries set affiliation = '開成高' where project_id = 'zz-d';
+select pg_temp.chk('DB-30 大会を消す前は、その大会の記録がある',
+  (select count(*) from public.entry_profile_history where project_id='zz-d') = 1);
+-- 1 つの文の中は同じ時点のデータを見るので、消す文と数える文は分ける
+select pg_temp.chk('DB-30 記録があっても、大会の削除は止まらない',
+  pg_temp.err($$delete from public.projects where id = 'zz-d'$$) = 'OK',
+  pg_temp.err($$delete from public.projects where id = 'zz-d'$$));
+select pg_temp.chk('DB-30 大会そのものを消すと、記録も消える',
+  (select count(*) from public.entry_profile_history where project_id='zz-d') = 0);
 
 -- ===== DB-25 画面(anon / authenticated)に、使わない強い権限を付けない =====
 select pg_temp.chk('DB-25 anon / authenticated に、TRUNCATE・REFERENCES・TRIGGER が付いた表がない',
