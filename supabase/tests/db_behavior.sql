@@ -708,16 +708,16 @@ select pg_temp.chk('DB-26 ハッシュは 64 桁の 16 進だけ(形が違うも
 
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者として
 select pg_temp.chk('DB-26 管理者でも、画面からハッシュを書き換えられない(別のコードを受付に通せない)',
-  pg_temp.err($$update public.entries set checkin_token_hash = repeat('b', 64) where project_id='zz-t' and entry_number=9002$$) like '%server-managed%',
+  pg_temp.err($$update public.entries set checkin_token_hash = repeat('b', 64) where project_id='zz-t' and entry_number=9002$$) ~ 'server-managed|permission denied',
   pg_temp.err($$update public.entries set checkin_token_hash = repeat('b', 64) where project_id='zz-t' and entry_number=9002$$));
 select pg_temp.chk('DB-26 管理者でも、画面から rotation を変えられない',
-  pg_temp.err($$update public.entries set checkin_token_rotation = 1 where project_id='zz-t' and entry_number=9002$$) like '%server-managed%',
+  pg_temp.err($$update public.entries set checkin_token_rotation = 1 where project_id='zz-t' and entry_number=9002$$) ~ 'server-managed|permission denied',
   pg_temp.err($$update public.entries set checkin_token_rotation = 1 where project_id='zz-t' and entry_number=9002$$));
 select pg_temp.chk('DB-26 管理者がハッシュ付きで行を足すこともできない',
   pg_temp.err($$insert into public.entries(project_id, entry_number, encrypted_pii, email_hash_v2, disclosure_password_hash_v2, checkin_token_hash) values ('zz-t', 9003, 'enc', 'zz-h-9003', 'zz-d-9003', repeat('c', 64))$$) ~ 'server-managed|row-level security|permission denied',
   pg_temp.err($$insert into public.entries(project_id, entry_number, encrypted_pii, email_hash_v2, disclosure_password_hash_v2, checkin_token_hash) values ('zz-t', 9003, 'enc', 'zz-h-9003', 'zz-d-9003', repeat('c', 64))$$));
-select pg_temp.chk('DB-26 ハッシュと関係のない更新(受付済みにする等)は、これまでどおりできる',
-  pg_temp.affected($$update public.entries set entry_name = 'C2x' where project_id='zz-t' and entry_number=9002$$) = 1);
+select pg_temp.chk('DB-26 管理者は、画面から entries を直接は書き換えられない(サーバーの関数を通す。DB-30)',
+  pg_temp.affected($$update public.entries set entry_name = 'C2x' where project_id='zz-t' and entry_number=9002$$) = -1);
 select pg_temp.chk('DB-26 画面からは、ハッシュも rotation も読めない',
   pg_temp.err($$select checkin_token_hash from public.entries where project_id='zz-t'$$) like '%permission denied%'
   and pg_temp.err($$select checkin_token_rotation from public.entries where project_id='zz-t'$$) like '%permission denied%',
@@ -727,6 +727,84 @@ select pg_temp.chk('DB-26 匿名(anon)にも、ハッシュは読めない',
   pg_temp.err($$select checkin_token_hash from public.entries$$) <> 'OK',
   pg_temp.err($$select checkin_token_hash from public.entries$$));
 reset role;
+
+-- ===== DB-30 エントリーの公開項目の修正（admin_update_entry_profile）と、消せない変更履歴（entry_profile_history）=====
+reset role;
+-- 参加者自身の編集（edit-entry は service_role で書く）
+select set_config('role', 'service_role', true);
+update public.entries set affiliation = '開成高等学校', grade = '２年' where project_id='zz-t' and entry_number=9001;
+reset role;
+select pg_temp.chk('DB-30 参加者の編集は、変わった項目だけ、参加者の変更として記録される',
+  (select string_agg(field || ':' || coalesce(old_value, '-') || '>' || new_value || ':' || actor_kind, ',' order by field)
+     from public.entry_profile_history where entry_id = (select id from public.entries where project_id='zz-t' and entry_number=9001))
+    = 'affiliation:->開成高等学校:participant,grade:->２年:participant',
+  (select string_agg(field || ':' || coalesce(old_value, '-') || '>' || new_value || ':' || actor_kind, ',' order by field)
+     from public.entry_profile_history where entry_id = (select id from public.entries where project_id='zz-t' and entry_number=9001)));
+
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者として
+select pg_temp.chk('DB-30 管理者は、所属などを直せる',
+  pg_temp.err($$select * from public.admin_update_entry_profile((select id from public.entries where project_id='zz-t' and entry_number=9001), 'C1', ' 開成高 ', '２年', null)$$) = 'OK');
+select pg_temp.chk('DB-30 …直した値（前後の空白は落とす）が、公開用の一覧にも出る',
+  (select affiliation from public.public_entry_list where project_id='zz-t' and entry_number=9001) = '開成高');
+select pg_temp.chk('DB-30 …記録は運営の変更で、直した人（メンバー）が残る。元の入力も残っている',
+  exists (select 1 from public.entry_profile_history
+    where entry_id = (select id from public.entries where project_id='zz-t' and entry_number=9001)
+      and field = 'affiliation' and old_value = '開成高等学校' and new_value = '開成高'
+      and actor_kind = 'staff' and actor_member_id = pg_temp.mid('Admin')));
+select pg_temp.chk('DB-30 同じ値を送っても、記録は増えない',
+  pg_temp.err($$select * from public.admin_update_entry_profile((select id from public.entries where project_id='zz-t' and entry_number=9001), 'C1', '開成高', '２年', null)$$) = 'OK'
+  and (select count(*) from public.entry_profile_history where entry_id = (select id from public.entries where project_id='zz-t' and entry_number=9001)) = 3);
+select pg_temp.chk('DB-30 空・長すぎる値・選択肢にない学年は、断る',
+  pg_temp.err($$select * from public.admin_update_entry_profile((select id from public.entries where project_id='zz-t' and entry_number=9001), 'C1', '  ', '２年', null)$$) like '%required%'
+  and pg_temp.err($$select * from public.admin_update_entry_profile((select id from public.entries where project_id='zz-t' and entry_number=9001), 'C1', repeat('あ', 21), '２年', null)$$) like '%too long%'
+  and pg_temp.err($$select * from public.admin_update_entry_profile((select id from public.entries where project_id='zz-t' and entry_number=9001), 'C1', '開成高', '７年', null)$$) like '%Invalid grade%'
+  and pg_temp.err($$select * from public.admin_update_entry_profile((select id from public.entries where project_id='zz-t' and entry_number=9001), 'C1', '開成高', '２年', repeat('あ', 101))$$) like '%too long%');
+select pg_temp.chk('DB-30 管理者は、記録を読めるが、書き換え・削除・追加はできない',
+  (select count(*) from public.entry_profile_history where project_id='zz-t') = 3
+  and pg_temp.affected($$update public.entry_profile_history set new_value = 'x' where project_id='zz-t'$$) = -1
+  and pg_temp.affected($$delete from public.entry_profile_history where project_id='zz-t'$$) = -1
+  and pg_temp.affected($$insert into public.entry_profile_history(project_id, entry_id, field, actor_kind) values ('zz-t', (select id from public.entries where project_id='zz-t' and entry_number=9001), 'grade', 'staff')$$) = -1);
+reset role;
+
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- 採点者 S1
+select pg_temp.chk('DB-30 採点者は直せない・記録も読めない',
+  pg_temp.err($$select * from public.admin_update_entry_profile(pg_temp.eid('C2'), 'x', 'x', '２年', null)$$) like '%Forbidden%'
+  and (select count(*) from public.entry_profile_history) = 0);
+reset role;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');  -- 大会に関係のない人 X
+select pg_temp.chk('DB-30 大会に関係のない人は直せない',
+  pg_temp.err($$select * from public.admin_update_entry_profile(pg_temp.eid('C2'), 'x', 'x', '２年', null)$$) like '%Forbidden%');
+reset role;
+select pg_temp.as_anon();
+select pg_temp.chk('DB-30 匿名は、関数も記録も使えない',
+  pg_temp.err($$select * from public.admin_update_entry_profile(gen_random_uuid(), 'x', 'x', '２年', null)$$) <> 'OK'
+  and pg_temp.err($$select * from public.entry_profile_history$$) <> 'OK');
+reset role;
+
+select set_config('role', 'service_role', true);
+select pg_temp.chk('DB-30 サーバー(service_role)でも、記録は書き換え・削除できない',
+  pg_temp.affected($$update public.entry_profile_history set new_value = 'x' where project_id='zz-t'$$) = -1
+  and pg_temp.affected($$delete from public.entry_profile_history where project_id='zz-t'$$) = -1);
+reset role;
+select pg_temp.chk('DB-30 表の所有者でも、記録は書き換え・削除できない（エントリーが残っている間）',
+  pg_temp.err($$update public.entry_profile_history set new_value = 'x' where project_id='zz-t'$$) like '%append-only%'
+  and pg_temp.err($$delete from public.entry_profile_history where project_id='zz-t'$$) like '%append-only%');
+delete from public.entries where project_id='zz-t' and entry_number=9001;
+select pg_temp.chk('DB-30 エントリーそのものを消すと、その記録も消える',
+  (select count(*) from public.entry_profile_history where project_id='zz-t') = 0);
+insert into public.projects(id, name, rsa_public_key, rsa_private_key_encrypted, created_by)
+  values ('zz-d', 'x', '{}'::jsonb, 'enc', 'a0000000-0000-4000-8000-000000000001');
+insert into public.entries(project_id, entry_number, encrypted_pii, email_hash_v2, disclosure_password_hash_v2, entry_name, affiliation)
+  values ('zz-d', 1, 'enc', 'zz-h-d1', 'zz-d-d1', 'D1', '開成高等学校');
+update public.entries set affiliation = '開成高' where project_id = 'zz-d';
+select pg_temp.chk('DB-30 大会を消す前は、その大会の記録がある',
+  (select count(*) from public.entry_profile_history where project_id='zz-d') = 1);
+-- 1 つの文の中は同じ時点のデータを見るので、消す文と数える文は分ける
+select pg_temp.chk('DB-30 記録があっても、大会の削除は止まらない',
+  pg_temp.err($$delete from public.projects where id = 'zz-d'$$) = 'OK',
+  pg_temp.err($$delete from public.projects where id = 'zz-d'$$));
+select pg_temp.chk('DB-30 大会そのものを消すと、記録も消える',
+  (select count(*) from public.entry_profile_history where project_id='zz-d') = 0);
 
 -- ===== DB-25 画面(anon / authenticated)に、使わない強い権限を付けない =====
 select pg_temp.chk('DB-25 anon / authenticated に、TRUNCATE・REFERENCES・TRIGGER が付いた表がない',

@@ -17,6 +17,8 @@ CIQ handles participant PII, private answer images, scoring decisions, and resul
 
 Participant PII should remain encrypted at rest. Public pages must use sanitized public data or Edge Functions that validate identity and state.
 
+Staff can correct the public entry fields (entry name, affiliation, grade, message) through `admin_update_entry_profile`. Corrections never destroy the original: `entry_profile_history` is append-only at the database level and records every change by any path. Encrypted PII is not copied into the history. The browser has no direct `update` on `entries`.
+
 ## Answer Images
 
 Answer pages and answer cells are private. Use signed URLs with short lifetimes and avoid caching beyond safe session windows.

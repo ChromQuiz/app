@@ -165,6 +165,7 @@
                 'export-entries-csv': exportEntriesCSV,
                 'open-admin-entry-modal': openAdminEntryModal,
                 'close-admin-entry-modal': closeAdminEntryModal,
+                'close-entry-edit-modal': closeEntryEditModal,
                 'copy-admin-entry-template': copyAdminEntryTemplate,
                 'download-admin-entry-receipt': downloadAdminEntryReceipt,
                 'finish-admin-entry': finishAdminEntryFlow,

@@ -4573,6 +4573,91 @@ body.page-admin .saved-answers-section #entry-list .entry-num-badge {
   min-width: 14em;
 }
 
+/* 参加者一覧の行は、押すと編集ダイアログが開く */
+#admin-entries-tbody tr.entry-row-editable {
+  cursor: pointer;
+}
+
+#admin-entries-tbody tr.entry-row-editable:hover td {
+  background: var(--surface-2);
+}
+
+#admin-entries-tbody tr.entry-row-editable:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* エントリー内容の編集(運営が公開項目を直す)。直した項目の下に、元の入力を小さく添える */
+.entry-edit-target {
+  margin-top: var(--sp-1);
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.entry-edit-original {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+  font-size: var(--text-small);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.entry-edit-original[hidden] {
+  display: none;
+}
+
+.entry-edit-restore {
+  flex: none;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--text-small);
+}
+
+.entry-edit-history {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line);
+}
+
+.entry-edit-history h3 {
+  font-size: var(--text-body);
+  font-weight: 600;
+  margin-bottom: var(--sp-3);
+}
+
+.entry-edit-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.entry-edit-history-list[hidden] {
+  display: none;
+}
+
+.entry-edit-history-meta {
+  font-size: var(--text-caption);
+  color: var(--ink-2);
+}
+
+.entry-edit-history-diff {
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.entry-edit-history-from {
+  color: var(--ink-2);
+}
+
 @media (max-width: 640px) {
   .phase-quick-nav {
     display: grid;
