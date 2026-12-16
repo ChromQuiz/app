@@ -381,10 +381,10 @@ create temp table ce_after as select * from public.list_correct_entries('zz-t');
 reset role;
 update public.entries set checked_in = false where id = pg_temp.eid('E4');
 select pg_temp.chk('DB-08 受付の前の人（E4）は、確定していても、順位・出力の正解に入らない',
-  not ((select entry_number from public.entries where id = pg_temp.eid('E4')) = any((select entry_numbers from ce_before where question_number = 1))),
+  (select not ((select entry_number from public.entries where id = pg_temp.eid('E4')) = any(entry_numbers)) from ce_before where question_number = 1),
   (select entry_numbers::text from ce_before where question_number = 1));
 select pg_temp.chk('DB-08 …採点のあとで受付すると、確定した点数を持つ（0点にならない）',
-  (select entry_number from public.entries where id = pg_temp.eid('E4')) = any((select entry_numbers from ce_after where question_number = 1)),
+  (select (select entry_number from public.entries where id = pg_temp.eid('E4')) = any(entry_numbers) from ce_after where question_number = 1),
   (select entry_numbers::text from ce_after where question_number = 1));
 select pg_temp.chk('DB-08 確定は履歴（score_events）に残る', exists (select 1 from public.score_events where project_id='zz-t' and event_type='finalized'));
 
