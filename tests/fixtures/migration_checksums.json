@@ -72,5 +72,6 @@
   "202611060002_project_icon.sql": "350c1ce9f1e31b4ec77c39361be9f6a5116e4fae292a07c9cff395e964a13174",
   "202611240001_delete_project.sql": "e91e1685ca41b7c0e1a5b468340c0154ca154339dcbe53d29f21642b9b208225",
   "202612030001_entry_profile_history.sql": "251ef68a4f631a2ed1d2735f0b99a150d29a89da1fa41ed147e1a209a7ae4238",
-  "202612160001_score_answers_before_check_in.sql": "6b2d2ec0e6d1faaad2121a2da6bf01fe5102184dbeebe2398c7cd80e92bfe191"
+  "202612160001_score_answers_before_check_in.sql": "6b2d2ec0e6d1faaad2121a2da6bf01fe5102184dbeebe2398c7cd80e92bfe191",
+  "202612160002_revoke_anon_table_privileges.sql": "0210b2aec6f6f7112cd4a1c10391092edd467757b08ed27d45c864cd7c4cd3d8"
 }
