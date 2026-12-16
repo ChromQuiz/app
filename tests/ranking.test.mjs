@@ -3,12 +3,19 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assignRanks, compareRank, ordinal, sameRankKey, streaksFromAnswers } from '../supabase/functions/_shared/ranking.ts';
+import { assignRanks, compareRank, firstHalfCount, firstHalfScoreFromAnswers, ordinal, sameRankKey, streaksFromAnswers } from '../supabase/functions/_shared/ranking.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
 
-const row = (answers) => ({ answers, score: answers.reduce((a, b) => a + b, 0), streaks: streaksFromAnswers(answers) });
+const row = (answers) => ({
+  answers,
+  score: answers.reduce((a, b) => a + b, 0),
+  firstHalfScore: firstHalfScoreFromAnswers(answers),
+  streaks: streaksFromAnswers(answers),
+});
+// '○○××○○' のような並びから作る
+const marks = (text) => row([...text].map((c) => (c === '○' ? 1 : 0)));
 
 describe('streaksFromAnswers', () => {
   it('最後の連続も数える', () => {
@@ -20,16 +27,51 @@ describe('streaksFromAnswers', () => {
   });
 });
 
+describe('firstHalfCount / firstHalfScoreFromAnswers', () => {
+  it('前半は問題数の半分。端数は切り捨て', () => {
+    expect([100, 80, 75, 6, 5, 1, 0].map(firstHalfCount)).toEqual([50, 40, 37, 3, 2, 0, 0]);
+  });
+
+  it('前半の正解だけを数える', () => {
+    expect(firstHalfScoreFromAnswers([1, 1, 0, 0, 1, 1])).toBe(2);
+    expect(firstHalfScoreFromAnswers([0, 0, 0, 1, 1, 1])).toBe(0);
+    expect(firstHalfScoreFromAnswers([1, 0, 1, 1, 1])).toBe(1); // 5問なら前半は2問
+    expect(firstHalfScoreFromAnswers([])).toBe(0);
+  });
+});
+
 describe('compareRank / assignRanks', () => {
   it('点数が高いほうが上', () => {
     expect(compareRank(row([1, 1, 0]), row([1, 0, 0]))).toBeLessThan(0);
   });
 
   it('同点は、連続して正解した数を、問題の順に比べ、先に長いほうが上', () => {
-    const stronger = { score: 3, streaks: [2, 1] };
-    const weaker = { score: 3, streaks: [1, 2] };
+    const stronger = { score: 3, firstHalfScore: 2, streaks: [2, 1] };
+    const weaker = { score: 3, firstHalfScore: 2, streaks: [1, 2] };
     expect(compareRank(stronger, weaker)).toBeLessThan(0);
     expect(compareRank(weaker, stronger)).toBeGreaterThan(0);
+  });
+
+  it('同点なら、連答より先に、前半の点数が高いほうが上', () => {
+    const a = marks('×○○○○×○○'); // 点数6・前半3・連答 [0, 4, 2]
+    const b = marks('○○×○○○○×'); // 点数6・前半3・連答 [2, 4, 0]
+    const c = marks('○○○○××○○'); // 点数6・前半4・連答 [4, 0, 2]
+    expect([a.score, b.score, c.score]).toEqual([6, 6, 6]);
+    expect([a.firstHalfScore, b.firstHalfScore, c.firstHalfScore]).toEqual([3, 3, 4]);
+    expect([a, b, c].sort(compareRank)).toEqual([c, b, a]);
+  });
+
+  it('前半の点数も同じなら、連答で決まる', () => {
+    const laterStreak = marks('×○○○○×'); // 点数4・前半2・連答 [0, 4, 0]
+    const earlyStreak = marks('○○×○×○'); // 点数4・前半2・連答 [2, 1, 1]
+    expect(compareRank(earlyStreak, laterStreak)).toBeLessThan(0);
+  });
+
+  it('前半の点数が違えば、第1連答が長くても下になる', () => {
+    const longFirst = marks('○○○×××○○○○'); // 点数7・前半3・連答 [3, 0, 0, 4]
+    const moreFirstHalf = marks('○×○○○○○○××'); // 点数7・前半4・連答 [1, 6, 0, 0]
+    expect(compareRank(moreFirstHalf, longFirst)).toBeLessThan(0);
+    expect(sameRankKey(moreFirstHalf, longFirst)).toBe(false);
   });
 
   it('点数も連答もすべて同じなら同順位。次の人は、人数分を飛ばした順位になる（1, 2, 2, 4）', () => {
@@ -79,7 +121,7 @@ describe('管理画面（js/admin_stats.js）の規則と同じ', () => {
       results.forEach((r, idx) => {
         if (idx > 0) {
           const prev = results[idx - 1];
-          const same = prev.score === r.score && JSON.stringify(prev.streaks) === JSON.stringify(r.streaks);
+          const same = prev.score === r.score && prev.firstHalfScore === r.firstHalfScore && JSON.stringify(prev.streaks) === JSON.stringify(r.streaks);
           if (!same) currentRank = idx + 1;
         }
         out.push(currentRank);
@@ -90,8 +132,10 @@ describe('管理画面（js/admin_stats.js）の規則と同じ', () => {
 
   it('管理画面のコードに、期待する並べ替えと順位付けの式がある（ソースの形が変わったら、この突き合わせを見直す）', () => {
     expect(sortCode).toMatch(/b\.score !== a\.score\) return b\.score - a\.score/);
+    expect(sortCode).toMatch(/b\.firstHalfScore !== a\.firstHalfScore\) return b\.firstHalfScore - a\.firstHalfScore/);
+    expect(src).toMatch(/const firstHalfCount = Math\.floor\(totalQuestions \/ 2\)/);
     expect(sortCode).toMatch(/if \(sa !== sb\) return sb - sa/);
-    expect(rankLoop).toMatch(/JSON\.stringify\(prev\.streaks\) === JSON\.stringify\(r\.streaks\)/);
+    expect(rankLoop).toMatch(/prev\.firstHalfScore === r\.firstHalfScore && JSON\.stringify\(prev\.streaks\) === JSON\.stringify\(r\.streaks\)/);
     expect(rankLoop).toMatch(/if \(!same\) currentRank = idx \+ 1/);
   });
 
@@ -114,7 +158,8 @@ describe('成績照会（disclose-result）の母集団と順位', () => {
   const fn = read('supabase/functions/disclose-result/index.ts');
 
   it('順位づけは共通の部品を使い、自前の式を持たない', () => {
-    expect(fn).toMatch(/import \{ assignRanks, compareRank, ordinal, streaksFromAnswers \} from '\.\.\/_shared\/ranking\.ts'/);
+    expect(fn).toMatch(/import \{ assignRanks, compareRank, firstHalfScoreFromAnswers, ordinal, streaksFromAnswers \} from '\.\.\/_shared\/ranking\.ts'/);
+    expect(fn).toMatch(/firstHalfScore = firstHalfScoreFromAnswers\(answers\)/);
     expect(fn).not.toMatch(/function (streaksFromAnswers|compareRank|sameRankKey|ordinal)\(/);
   });
 

@@ -36,7 +36,7 @@
         }
 
         // 順位・CSV・アナリティクス・採点済みPDFが対象にする人は、成績照会と同じ「当日受付を済ませた人」だけ。
-        // (遅刻の連絡をしただけの人、キャンセル済み・キャンセル待ちの人は入れない。受付が採点のあとになった人は 0 点になる)
+        // (遅刻の連絡をしただけの人、キャンセル済み・キャンセル待ちの人は入れない。答案は受付の前でも採点するので、受付が採点のあとになった人も、確定した点数で入る)
         // どのタブを先に開いたかで人数が変わらないよう、使う前にサーバーから取り直す。
         let scoringEntryNumbers = [];
         // 直近に取った、問題ごとの確定の状態。しきい値を変えるだけのときは、これを使って、通信しない
@@ -202,19 +202,23 @@
             await Promise.all([refreshScoringEntryNumbers(), refreshSupabaseScoringData()]);
             const masterData = await loadEntryMaster();
 
+            const firstHalfCount = Math.floor(totalQuestions / 2);
             const results = scoringEntryNumbers.map(en => {
                 const answers = []; for (let q = 1; q <= totalQuestions; q++) { const fd = scoresData[`__final__q${q}`] || {}; const r = fd[en] === 'correct' ? 1 : 0; answers.push(r); }
                 const score = answers.reduce((a, b) => a + b, 0);
+                // 前半 = 問題数の半分（端数は切り捨て）。同点のとき、連答より先に比べる
+                const firstHalfScore = answers.slice(0, firstHalfCount).reduce((a, b) => a + b, 0);
                 const streaks = []; let cur = 0;
                 answers.forEach(a => { if (a === 1) { cur++; } else { streaks.push(cur); cur = 0; } });
                 streaks.push(cur);
                 const m = masterData[en] || {};
-                return { entryNumber: en, familyName: m.familyName || '', firstName: m.firstName || '', affiliation: m.affiliation || '', grade: m.grade || '', score, answers, streaks };
+                return { entryNumber: en, familyName: m.familyName || '', firstName: m.firstName || '', affiliation: m.affiliation || '', grade: m.grade || '', score, firstHalfScore, answers, streaks };
             });
 
-            // ソート: 点数降順 → 連答（第1連答 → 第2連答 → ...）で同点処理
+            // ソート: 点数降順 → 前半の点数降順 → 連答（第1連答 → 第2連答 → ...）で同点処理
             results.sort((a, b) => {
                 if (b.score !== a.score) return b.score - a.score;
+                if (b.firstHalfScore !== a.firstHalfScore) return b.firstHalfScore - a.firstHalfScore;
                 // 連答: 第1連答 → 第2連答 → ... の順で比較
                 const maxLen = Math.max(a.streaks.length, b.streaks.length);
                 for (let i = 0; i < maxLen; i++) {
@@ -230,20 +234,20 @@
             const streakHeaders = [];
             for (let i = 0; i < maxStreakLen; i++) streakHeaders.push(`連答${i + 1}`);
 
-            const tieKey = r => `${r.score}|${r.streaks.join('/')}`;
+            const tieKey = r => `${r.score}|${r.firstHalfScore}|${r.streaks.join('/')}`;
             const tieCounts = results.reduce((map, r) => {
                 const key = tieKey(r);
                 map[key] = (map[key] || 0) + 1;
                 return map;
             }, {});
 
-            const headers = ['順位', '完全一致同順位', '同順位人数', '所属', '学年', '姓', '名', '点数', ...streakHeaders];
+            const headers = ['順位', '完全一致同順位', '同順位人数', '所属', '学年', '姓', '名', '点数', `前半（第1〜${firstHalfCount}問）`, ...streakHeaders];
             const rows = [headers];
             let currentRank = 1;
             results.forEach((r, idx) => {
                 if (idx > 0) {
                     const prev = results[idx - 1];
-                    const same = prev.score === r.score && JSON.stringify(prev.streaks) === JSON.stringify(r.streaks);
+                    const same = prev.score === r.score && prev.firstHalfScore === r.firstHalfScore && JSON.stringify(prev.streaks) === JSON.stringify(r.streaks);
                     if (!same) currentRank = idx + 1;
                 }
                 const streakCols = [];
@@ -258,6 +262,7 @@
                     csvCell(r.familyName),
                     csvCell(r.firstName),
                     r.score,
+                    r.firstHalfScore,
                     ...streakCols
                 ]);
             });
