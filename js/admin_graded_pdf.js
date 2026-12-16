@@ -28,18 +28,21 @@
 
                 // 2) エントリーごとにスコア・連答を計算
                 const entryResults = {};
+                // 前半 = 問題数の半分（端数は切り捨て）。順位の同点処理（CSV・成績照会）と同じ範囲
+                const firstHalfCount = Math.floor(totalQuestions / 2);
                 for (const en of scoringEntryNumbers) {
                     const answers = [];
                     for (let q = 1; q <= totalQuestions; q++) {
                         answers.push(finalResults[q][en] === 'correct' ? 1 : 0);
                     }
                     const score = answers.reduce((a, b) => a + b, 0);
+                    const firstHalfScore = answers.slice(0, firstHalfCount).reduce((a, b) => a + b, 0);
                     const streaks = []; let cur = 0;
                     answers.forEach(a => { if (a === 1) { cur++; } else { streaks.push(cur); cur = 0; } });
                     streaks.push(cur);
                     // 上位2連答（出現順）
                     const topStreaks = streaks.slice(0, 2);
-                    entryResults[en] = { score, topStreaks, answers };
+                    entryResults[en] = { score, firstHalfScore, topStreaks, answers };
                 }
 
                 // 3) 受付番号順にソート
@@ -148,7 +151,7 @@
                         ? lastRegion.y + lastRegion.h + fontSize * 1.5
                         : canvas.height * 0.88;
 
-                    const scoreText = `Score: ${result.score}  |  Streak 1: ${result.topStreaks[0] || 0}  |  Streak 2: ${result.topStreaks[1] || 0}`;
+                    const scoreText = `Score: ${result.score}  |  First half: ${result.firstHalfScore}  |  Streak 1: ${result.topStreaks[0] || 0}  |  Streak 2: ${result.topStreaks[1] || 0}`;
                     ctx.fillText(scoreText, canvas.width * 0.05, scoreY);
                     ctx.restore();
 

@@ -168,3 +168,16 @@ describe('成績照会（disclose-result）の母集団と順位', () => {
     expect(fn).toMatch(/authEntry\.checked_in !== true/);
   });
 });
+
+describe('採点済みPDF（js/admin_graded_pdf.js）にも前半の点数を出す', () => {
+  const pdf = read('js/admin_graded_pdf.js');
+
+  it('前半の範囲は、順位と同じ（問題数の半分。端数は切り捨て）', () => {
+    expect(pdf).toMatch(/const firstHalfCount = Math\.floor\(totalQuestions \/ 2\)/);
+    expect(pdf).toMatch(/answers\.slice\(0, firstHalfCount\)\.reduce\(\(a, b\) => a \+ b, 0\)/);
+  });
+
+  it('点数の次に、前半の点数を書く', () => {
+    expect(pdf).toMatch(/Score: \$\{result\.score\}  \|  First half: \$\{result\.firstHalfScore\}  \|  Streak 1:/);
+  });
+});
