@@ -275,7 +275,8 @@ reset role;
 
 -- ===================================================================
 -- ここから採点・招待・リセット・権限
--- E2・E3 は当日受付済み、E4 は未受付。答案ページを 3 人分入れる。
+-- E2・E3 は当日受付済み、E4 は未受付(エントリーは有効)。答案ページを 3 人分入れる。
+-- 採点は受付の前でもする。順位・出力に入るのは受付済みの人だけ。
 -- ===================================================================
 insert into auth.users (id, email, aud, role) values
   ('a0000000-0000-4000-8000-000000000008', 'y@example.invalid', 'authenticated', 'authenticated');
@@ -317,10 +318,12 @@ select pg_temp.chk('DB-07 保留・不正解も付けられる', pg_temp.err($$s
 select pg_temp.chk('DB-07 …判定は上書きできる（1人1票のまま）', pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E3'), 'correct')$$) = 'OK');
 select pg_temp.chk('DB-07 …票は増えない', (select count(*) from public.score_votes where project_id='zz-t' and question_number=1 and scorer_member_id = pg_temp.mid('S1')) = 2);
 select pg_temp.chk('DB-07 正解・不正解・保留以外は付けられない', pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'maybe')$$) like '%Invalid%');
-select pg_temp.chk('DB-07 当日受付を済ませていない人の答案には付けられない',
-  pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct')$$) like '%受付済みでない%',
+select pg_temp.chk('DB-07 受付の前でも、エントリーが有効な人（E4）の答案には付けられる',
+  pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct')$$) = 'OK',
   pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct')$$));
-select pg_temp.chk('DB-07 キャンセル済みの人の答案にも付けられない', pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E1'), 'correct')$$) <> 'OK');
+select pg_temp.chk('DB-07 キャンセル済みの人の答案には付けられない',
+  pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E1'), 'correct')$$) like '%キャンセル済み・キャンセル待ち%',
+  pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E1'), 'correct')$$));
 select pg_temp.chk('DB-07 別の大会のエントリーには付けられない', pg_temp.err($$select * from public.set_score_vote('zz-t', 1, gen_random_uuid(), 'correct')$$) like '%Entry not found%');
 reset role;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');  -- S3
@@ -338,8 +341,8 @@ reset role;
 
 -- ===== DB-09 list_question_answer_cards =====
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1
-select pg_temp.chk('DB-09 採点画面の一覧は、当日受付を済ませた人だけ（E2・E3。E4・キャンセルは出ない）',
-  (select string_agg(entry_number::text, ',' order by entry_number) from public.list_question_answer_cards('zz-t', 1)) = '2,3',
+select pg_temp.chk('DB-09 採点画面の一覧は、受付済みの人と、受付の前でもエントリーが有効な人（E2・E3・E4。キャンセルは出ない）',
+  (select string_agg(entry_number::text, ',' order by entry_number) from public.list_question_answer_cards('zz-t', 1)) = '2,3,4',
   (select string_agg(entry_number::text, ',' order by entry_number) from public.list_question_answer_cards('zz-t', 1)));
 select pg_temp.chk('DB-09 …個人情報の列を含まない',
   pg_get_function_result('public.list_question_answer_cards(text,integer)'::regprocedure) !~* '(pii|hash|email)');
@@ -349,10 +352,11 @@ select pg_temp.chk('DB-09 大会のメンバーでない人には、何も返ら
 reset role;
 
 -- ===== DB-08 complete_question_scoring（2人とも完了で、確定する）=====
--- S1: E2=正解, E3=正解。S2: E2=正解, E3=不正解（E3 は意見が割れる）
+-- S1: E2=正解, E3=正解, E4=正解。S2: E2=正解, E3=不正解, E4=正解（E3 は意見が割れる。E4 は受付の前）
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000004');  -- S2
 select pg_temp.chk('S2 の判定を付ける', pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'correct')$$) = 'OK'
-  and pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E3'), 'wrong')$$) = 'OK');
+  and pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E3'), 'wrong')$$) = 'OK'
+  and pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct')$$) = 'OK');
 reset role;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1 が先に完了
 create temp table c1 as select * from public.complete_question_scoring('zz-t', 1);
@@ -361,17 +365,27 @@ select pg_temp.chk('DB-08 1人だけ完了しても、確定しない（必要�
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000004');  -- S2 が完了
 create temp table c2 as select * from public.complete_question_scoring('zz-t', 1);
 reset role;
-select pg_temp.chk('DB-08 必要人数が完了すると、全員一致した答案だけが確定する（E2=正解。意見が割れた E3 は確定しない）',
-  (select finalized_count from c2) = 1
+select pg_temp.chk('DB-08 必要人数が完了すると、全員一致した答案だけが確定する（E2・E4=正解。意見が割れた E3 は確定しない）',
+  (select finalized_count from c2) = 2
   and (select result from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E2')) = 'correct'
+  and (select result from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E4')) = 'correct'
   and not exists (select 1 from public.final_results where project_id='zz-t' and entry_id = pg_temp.eid('E3')),
   (select string_agg(question_number || ':' || result, ',') from public.final_results where project_id='zz-t'));
-select pg_temp.chk('DB-08 当日受付していない人（E4）には確定を記録しない。あとで受付しても、確定は作られない',
-  not exists (select 1 from public.final_results where project_id='zz-t' and entry_id = pg_temp.eid('E4')));
+-- 受付の前の人（E4）は、確定しても、順位・出力の正解には入らない。あとで受付すると、確定した点数を持つ
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
+create temp table ce_before as select * from public.list_correct_entries('zz-t');
+reset role;
 update public.entries set checked_in = true where id = pg_temp.eid('E4');
-select pg_temp.chk('DB-08 …あとで受付しても、その問題の確定は作られない（採点後に受付した人は0点）',
-  not exists (select 1 from public.final_results where project_id='zz-t' and entry_id = pg_temp.eid('E4')));
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
+create temp table ce_after as select * from public.list_correct_entries('zz-t');
+reset role;
 update public.entries set checked_in = false where id = pg_temp.eid('E4');
+select pg_temp.chk('DB-08 受付の前の人（E4）は、確定していても、順位・出力の正解に入らない',
+  (select not ((select entry_number from public.entries where id = pg_temp.eid('E4')) = any(entry_numbers)) from ce_before where question_number = 1),
+  (select entry_numbers::text from ce_before where question_number = 1));
+select pg_temp.chk('DB-08 …採点のあとで受付すると、確定した点数を持つ（0点にならない）',
+  (select (select entry_number from public.entries where id = pg_temp.eid('E4')) = any(entry_numbers) from ce_after where question_number = 1),
+  (select entry_numbers::text from ce_after where question_number = 1));
 select pg_temp.chk('DB-08 確定は履歴（score_events）に残る', exists (select 1 from public.score_events where project_id='zz-t' and event_type='finalized'));
 
 -- 完了したあとは、判定を変えられない(変えると確定が追従しない)
@@ -396,7 +410,8 @@ select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
 select pg_temp.chk('DB-09 管理者は、要確認の答案を、票つきで取得できる（E3: 票が2、最終判定なし）',
   exists (select 1 from public.list_score_conflicts('zz-t') c where c.entry_id = pg_temp.eid('E3') and c.final_result is null and jsonb_array_length(c.votes) = 2),
   (select string_agg(entry_number::text || ':' || coalesce(final_result,'-'), ',') from public.list_score_conflicts('zz-t')));
-select pg_temp.chk('DB-09 …当日受付していない人（E4）は含まれない', not exists (select 1 from public.list_score_conflicts('zz-t') c where c.entry_id = pg_temp.eid('E4')));
+select pg_temp.chk('DB-09 …判定が一致した受付の前の人（E4）は含まれない（確定済み）', not exists (select 1 from public.list_score_conflicts('zz-t') c where c.entry_id = pg_temp.eid('E4')));
+select pg_temp.chk('DB-09 …キャンセル済みの人（E1）は含まれない', not exists (select 1 from public.list_score_conflicts('zz-t') c where c.entry_id = pg_temp.eid('E1')));
 select pg_temp.chk('DB-09 …別解（模範解答の alt_answers）が返る',
   exists (select 1 from public.list_score_conflicts('zz-t') c where c.question_number = 1 and c.model_answer = '東京' and c.model_alt_answers @> array['Tokyo']));
 select pg_temp.chk('DB-10 管理者は最終判定を決められる（不正解）', pg_temp.err($$select * from public.resolve_score_conflict('zz-t', 1, pg_temp.eid('E3'), 'wrong')$$) = 'OK');
@@ -436,12 +451,14 @@ select pg_temp.chk('DB-26 全員一致で自動に確定した記録は auto、�
   and (select decided_kind from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E3')) = 'admin',
   (select string_agg(entry_id::text || ':' || decided_kind, ',') from public.final_results where project_id='zz-t' and question_number=1));
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
-select pg_temp.chk('DB-26 管理者は、1つの問題の、受付済みの全員の答案を、確定済みも含めて取得できる',
-  (select count(*) from public.list_question_review('zz-t', 1)) = 2
+select pg_temp.chk('DB-26 管理者は、1つの問題の、採点の対象の全員の答案を、確定済みも含めて取得できる',
+  (select count(*) from public.list_question_review('zz-t', 1)) = 3
   and exists (select 1 from public.list_question_review('zz-t', 1) r where r.entry_id = pg_temp.eid('E2') and r.final_result = 'correct' and r.decided_kind = 'auto' and jsonb_array_length(r.votes) = 2)
   and exists (select 1 from public.list_question_review('zz-t', 1) r where r.entry_id = pg_temp.eid('E3') and r.final_result = 'hold' and r.decided_kind = 'admin'),
   (select string_agg(entry_number::text || ':' || coalesce(final_result, '-') || ':' || coalesce(decided_kind, '-'), ',') from public.list_question_review('zz-t', 1)));
-select pg_temp.chk('DB-26 …当日受付していない人（E4）は含まれない', not exists (select 1 from public.list_question_review('zz-t', 1) r where r.entry_id = pg_temp.eid('E4')));
+select pg_temp.chk('DB-26 …受付の前の人（E4）も含まれる。キャンセル済みの人（E1）は含まれない',
+  exists (select 1 from public.list_question_review('zz-t', 1) r where r.entry_id = pg_temp.eid('E4') and r.final_result = 'correct')
+  and not exists (select 1 from public.list_question_review('zz-t', 1) r where r.entry_id = pg_temp.eid('E1')));
 reset role;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1（管理者でない）
 select pg_temp.chk('DB-26 採点者には、全員の答案は返らない', (select count(*) from public.list_question_review('zz-t', 1)) = 0);

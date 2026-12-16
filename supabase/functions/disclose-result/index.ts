@@ -9,7 +9,7 @@ import {
 } from '../_shared/participant_auth.ts';
 import { SigningConfigError } from '../_shared/signing.ts';
 import { clientIp } from '../_shared/rate_limit.ts';
-import { assignRanks, compareRank, ordinal, streaksFromAnswers } from '../_shared/ranking.ts';
+import { assignRanks, compareRank, firstHalfScoreFromAnswers, ordinal, streaksFromAnswers } from '../_shared/ranking.ts';
 
 type EntryRow = {
   id: string;
@@ -113,8 +113,9 @@ Deno.serve(withCors(async (req) => {
         answers.push(entryResults.get(q) === 'correct' ? 1 : 0);
       }
       const score = answers.reduce((sum, answer) => sum + answer, 0);
+      const firstHalfScore = firstHalfScoreFromAnswers(answers);
       const streaks = streaksFromAnswers(answers);
-      return { entry: entryRow, score, streaks, answers, rank: 0 };
+      return { entry: entryRow, score, firstHalfScore, streaks, answers, rank: 0 };
     }).sort(compareRank);
 
     const rankedWithRank = assignRanks(ranked);

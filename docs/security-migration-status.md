@@ -1401,3 +1401,24 @@ Evidence: 自動テスト（tests/delete_project.test.mjs）で、未ログイ�
 Rollback: 取り消せない操作のため、データの巻き戻しはできない。機能を止めるなら delete-project を削除（または関数 `delete_project_data` の
           service_role への grant を revoke）、画面は admin.html の delete-project ボタンを外す。
 Deploy  : マイグレーション適用 → delete-project を `--no-verify-jwt` でデプロイ → フロント。
+
+## 匿名(anon)の表の権限を、公開ページが使うものだけに戻した（2026-12-16・親計画外）
+```
+Status  : Done — 2026-12-16（本番 CIQ-tokyo に適用済み）
+Evidence:
+  - Migration  : 202612160002_revoke_anon_table_privileges.sql
+  - 見つけた経緯: 採点の変更（202612160001）のあとに db_behavior.sql を本番で流したところ、DB-18（匿名は entries の
+    暗号化列・ハッシュ・監査ログを読めない）など 3 件が失敗。CIQ_LIVE=1 の security_live も 25 件中 11 件が失敗。
+  - 状態     : anon が public のほぼすべての表に SELECT / INSERT / UPDATE / DELETE を持っていた（Supabase の既定の権限のまま。
+    7月の監査は旧プロジェクトで、そこでは外れていた。Tokyo のプロジェクトを migration から作り直したときに、
+    migration にない手作業の revoke が引き継がれなかったと考えられる）。RLS はすべての表で有効で、
+    anon に見える行は 0 行だった（entries 128 行・audit_logs 157 行に対して 0）。データの漏えいはない。
+  - 直し方   : public のすべての表・シーケンスから anon の権限を外し、public_project_settings（select）・
+    public_entry_list（公開してよい列だけ select）・projects / project_members（select、RLS で 0 行）だけを付け直した。
+    postgres が今後作る表・シーケンスの既定の権限からも anon を外した。authenticated・service_role は変えていない。
+  - 確認     : 適用後、security_live 25/25、db_behavior.sql 190/190。公開ページ（entry_list / entry / my）を本番の DB で開き、
+    一覧・大会情報が表示されることを確認。
+Rollback: `grant select, insert, update, delete on all tables in schema public to anon;`（戻す理由は、通常ない）。
+Notes   : 新しい表を匿名に見せるときは、その migration で明示的に grant する（自動では付かない）。
+          authenticated も多くの表に書き込み権限を持つ（RLS で行を制限）。最小化するなら別の作業で、画面が直接書く表を洗い出してから行う。
+```

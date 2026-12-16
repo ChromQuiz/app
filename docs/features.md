@@ -32,7 +32,8 @@ A detailed, checkable inventory of every feature (conditions, expected behavior,
 - Per-question scorer assignment.
 - Independent scoring votes.
 - Conflict detection and admin resolution.
-- Final results, ranking, streak tie-breaks, CSV output, and graded PDF output.
+- Final results, ranking (score, then first-half score — the first half of the questions, rounded down — then streak tie-breaks), CSV output, and graded PDF output.
+- Answers are scored before check-in too (entries that are registered or late); only checked-in entries are ranked, exported or disclosed, so someone checked in after scoring keeps their confirmed score.
 
 ## Names
 

@@ -502,9 +502,11 @@
                         skipPage(`受付番号 ${padNum(entryNumber)} が p${seenEntryNumbers.get(entryNumber)} と重複しています(p${seenEntryNumbers.get(entryNumber)} は保存済み。どちらが正しいか確認してください)`);
                         continue;
                     }
-                    // 当日受付を済ませていない人は、採点・順位・出力の対象外。保存しても使われないので取り込まない。
-                    if (entryByNumber.get(Number(entryNumber)).checked_in !== true) {
-                        skipPage(`受付番号 ${padNum(entryNumber)} は受付が済んでいないため、取り込みませんでした`);
+                    // 受付の前でも、答案は取り込んで採点する(順位・出力に入るのは、受付を済ませた人だけ)。
+                    // キャンセル済み・キャンセル待ちの人は採点の対象外なので、取り込まない(サーバーの採点の条件と同じ)。
+                    const pageEntry = entryByNumber.get(Number(entryNumber));
+                    if (pageEntry.checked_in !== true && !['registered', 'late'].includes(pageEntry.status)) {
+                        skipPage(`受付番号 ${padNum(entryNumber)} はキャンセル済み、またはキャンセル待ちのため、取り込みませんでした`);
                         continue;
                     }
                     seenEntryNumbers.set(entryNumber, i);

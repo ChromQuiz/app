@@ -140,6 +140,38 @@ describe('FND-03: 採点系のデータベース関数が、受付済みの人�
   });
 });
 
+describe('採点は受付の前でも行い、受付と採点の両方が済んだ人が点数を持つ(マイグレーション)', () => {
+  const mig = read('supabase/migrations/202612160001_score_answers_before_check_in.sql');
+  const fn = (name) => {
+    const m = mig.match(new RegExp(`create or replace function public\\.${name}\\(.*?\\n\\$\\$;`, 's'));
+    expect(m, name).toBeTruthy();
+    return m[0];
+  };
+  const TARGET = "(e.checked_in = true or e.status in ('registered', 'late'))";
+  const names = ['list_question_answer_cards', 'list_score_conflicts', 'complete_question_scoring', 'set_score_vote',
+    'list_question_review', 'list_admin_overrides', 'question_confirmation_rows'];
+
+  it('採点系の関数は、受付済みの人と、エントリーが有効な人(キャンセル済み・キャンセル待ちは外す)を対象にする', () => {
+    for (const name of names) {
+      const body = fn(name);
+      expect(body, name).toContain(TARGET);
+      expect(body.replace(TARGET, ''), name).not.toMatch(/e\.checked_in = true/);
+    }
+  });
+
+  it('キャンセル済み・キャンセル待ちの人の答案には、判定を付けられない(日本語のエラー)', () => {
+    expect(fn('set_score_vote')).toContain('キャンセル済み・キャンセル待ちの参加者の答案は採点できません。');
+  });
+
+  it('引数と返す列は変えない(create or replace なので権限も保たれる)', () => {
+    expect(mig).not.toMatch(/drop function/i);
+  });
+
+  it('順位・出力の対象(確定で正解の人の一覧)は、受付済みの人だけのまま', () => {
+    expect(mig).not.toMatch(/function public\.list_correct_entries/);
+  });
+});
+
 describe('FND-07: 編集は受付中、遅刻の連絡は受付が終わってから', () => {
   const open = { entry_open: true, period_start: '2026-01-01T00:00:00Z', period_end: '2026-12-31T00:00:00Z' };
   const now = Date.parse('2026-06-01T00:00:00Z');
