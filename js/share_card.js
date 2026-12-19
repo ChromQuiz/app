@@ -7,27 +7,24 @@
 // サイトに同梱して使う(端末ごとに見た目が変わらないように)。読み込めなかったときは、端末のフォントで書く。
 
 const ShareCard = (() => {
-    const TEMPLATE_URL = 'assets/share_card.jpg?v=1';
+    const TEMPLATE_URL = 'assets/share_card.jpg?v=3';
     const FONT_URL = 'fonts/BarlowCondensed-ExtraBold-latin.woff2';
     const FONT_NAME = 'CIQ Card Numerals';
     const FONT_WEIGHT = 800;
     const FONT_STACK = `"${FONT_NAME}", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif`;
     const W = 1920, H = 1080;
     const INK = '#2b3a66';            // 画像の文字と同じ紺
-    const SHADOW = 'rgba(0, 0, 0, 0.32)';
 
     // 順位の大きさは全員同じ。1位〜RANK_LIMIT位のうち、いちばん幅の広い順位(このフォントでは 142nd)が
     // 欄に入る大きさで固定する。数字の幅がそろっていないフォントなので、実際に測って決める。
     // 参加者が RANK_LIMIT 人をこえる大会では、ここを増やす(桁が増えると全員の数字が小さくなる)。
     const RANK_LIMIT = 199;
-    const RANK = { x: 610, y: 860, maxWidth: 540, maxSize: 360 };
-    const SUFFIX_SCALE = 0.5;         // 「st / nd / rd / th」は小さく右上に(画像のロゴ「13th」と同じ書き方)
-    const SUFFIX_RAISE = 0.33;        // 数字の大きさに対する、序数の持ち上げ
-    const SUFFIX_GAP = 0.03;
-    // 得点・前半は、順位の数字の大きさに対する比で決める
+    // 序数(st / nd / rd / th)は上付きにせず、数字と同じ大きさで並べる
+    const RANK = { x: 550, y: 860, maxWidth: 620, maxSize: 340 };
+    // 得点・前半は、順位の大きさに対する比で決める
     const SUB_SCALE = 0.55;
-    const SCORE = { x: 1330, y: 665 };
-    const FIRST_HALF = { x: 1290, y: 905 };
+    const SCORE = { x: 1360, y: 665 };
+    const FIRST_HALF = { x: 1310, y: 910 };
 
     let templatePromise = null;
     function loadTemplate() {
@@ -67,50 +64,22 @@ const ShareCard = (() => {
         return n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
     }
 
-    // 「102nd」→ ['102', 'nd']。数字だけ(得点など)は序数なし
-    function splitOrdinal(value) {
-        const m = String(value ?? '-').match(/^(\d+)(st|nd|rd|th)?$/);
-        return m ? [m[1], m[2] || ''] : [String(value ?? '-'), ''];
-    }
-
-    function measure(ctx, num, suffix, size) {
-        ctx.font = fontAt(size);
-        const numWidth = ctx.measureText(num).width;
-        let suffixWidth = 0;
-        if (suffix) {
-            ctx.font = fontAt(size * SUFFIX_SCALE);
-            suffixWidth = ctx.measureText(suffix).width + size * SUFFIX_GAP;
-        }
-        return { numWidth, total: numWidth + suffixWidth };
-    }
-
     function rankSize(ctx) {
         let widest = 0;
         for (let n = 1; n <= RANK_LIMIT; n += 1) {
-            const [num, suffix] = splitOrdinal(ordinal(n));
-            widest = Math.max(widest, measure(ctx, num, suffix, RANK.maxSize).total);
+            ctx.font = fontAt(RANK.maxSize);
+            widest = Math.max(widest, ctx.measureText(ordinal(n)).width);
         }
         return widest > RANK.maxWidth ? Math.floor(RANK.maxSize * RANK.maxWidth / widest) : RANK.maxSize;
     }
 
     function drawValue(ctx, value, cx, baseline, size) {
-        const [num, suffix] = splitOrdinal(value);
-        const { numWidth, total } = measure(ctx, num, suffix, size);
-        const left = cx - total / 2;
         ctx.save();
         ctx.fillStyle = INK;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
-        ctx.shadowColor = SHADOW;
-        ctx.shadowBlur = Math.round(size * 0.04);
-        ctx.shadowOffsetX = Math.round(size * 0.025);
-        ctx.shadowOffsetY = Math.round(size * 0.025);
         ctx.font = fontAt(size);
-        ctx.fillText(num, left, baseline);
-        if (suffix) {
-            ctx.font = fontAt(size * SUFFIX_SCALE);
-            ctx.fillText(suffix, left + numWidth + size * SUFFIX_GAP, baseline - size * SUFFIX_RAISE);
-        }
+        ctx.fillText(String(value ?? '-'), cx, baseline);
         ctx.restore();
     }
 
