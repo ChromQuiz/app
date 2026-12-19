@@ -13,6 +13,7 @@ let mySession = null;   // { token, expiresAt, email }
 let myEntryData = null; // my-entry の entry
 let myCapabilities = {};
 let qrSvgText = '';
+let resultRequested = false; // 成績照会をこのログインで取りに行ったか
 
 // ---------- 小道具 ----------
 
@@ -218,6 +219,13 @@ function logout() {
     myEntryData = null;
     el('f-password').value = '';
     hideEl(el('result-view'));
+    hideEl(el('share-area'));
+    el('share-preview').textContent = '';
+    showEl(el('view-result-btn'));
+    showEl(el('result-lead'));
+    setMsg('result-msg', '', '');
+    resultRequested = false;
+    shareBlob = null;
     showAuth();
     setMsg('auth-msg', '', '');
 }
@@ -464,6 +472,11 @@ function applyHubData(data) {
 
     el('late-section').hidden = !myCapabilities.canMarkLate;
     el('result-section').hidden = !myCapabilities.disclosureOpen;
+    // 成績照会の期間中は、ボタンを押さなくても最初から画像を出す(失敗したときはボタンでやり直せる)
+    if (myCapabilities.disclosureOpen && !resultRequested) {
+        resultRequested = true;
+        viewResult();
+    }
     el('cancel-section').hidden = !myCapabilities.cancellable;
     renderReentrySection();
 
@@ -763,7 +776,7 @@ function renderResult(disc) {
 
 function getShareText() {
     const tag = '#' + shareProjectName.replace(/\s+/g, '');
-    return `${tag} に参加しました！！`;
+    return `${tag} に参加しました！`;
 }
 
 // 共有用の画像(assets/share_card.jpg)に、順位・得点・前半の得点を書き込む。画像の外には同じ内容を重ねて出さない。
