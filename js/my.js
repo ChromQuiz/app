@@ -757,34 +757,7 @@ async function viewResult() {
 
 function renderResult(disc) {
     showEl(el('result-view'));
-    setInlineParts(el('result-name'), [`受付番号 ${String(disc.entryNumber ?? '').padStart(3, '0')}`, disc.affiliation, disc.grade]);
-    el('result-rank').textContent = disc.rank || '';
-    el('result-score').textContent = disc.score;
-
-    const streaksEl = el('result-streaks');
-    streaksEl.textContent = '';
-    if (disc.streaks && disc.streaks.length > 0) {
-        const show = disc.streaks.slice(0, 2);
-        const title = document.createElement('div');
-        title.className = 'streak-title';
-        title.textContent = 'Streak';
-        const list = document.createElement('div');
-        list.className = 'streak-list';
-        show.forEach((s, i) => {
-            const item = document.createElement('span');
-            item.className = 'streak-item';
-            const label = document.createElement('span');
-            label.className = 'streak-label';
-            label.textContent = ordinal(i + 1);
-            const value = document.createElement('span');
-            value.className = 'streak-val';
-            value.textContent = s;
-            item.append(label, value);
-            list.appendChild(item);
-        });
-        streaksEl.append(title, list);
-    }
-
+    hideEl(el('result-lead'));
     generateShareCard(disc);
 }
 
@@ -793,26 +766,33 @@ function getShareText() {
     return `${tag} に参加しました！！`;
 }
 
+// 共有用の画像(assets/share_card.jpg)に、順位・得点・前半の得点を書き込む。画像の外には同じ内容を重ねて出さない。
 async function generateShareCard(disc) {
     shareProjectName = el('my-title').textContent || 'CIQ';
+    const rank = disc.rankNumber ?? '-';
+    const rankOrdinal = disc.rank || String(rank);   // 画像には序数(例: 5th)で書く
+    const score = disc.score ?? '-';
+    const firstHalf = disc.firstHalfScore ?? '-';
+    const preview = el('share-preview');
+    preview.textContent = '';
     try {
-        shareBlob = await ShareCard.generate({
-            projectName: shareProjectName,
-            rank: disc.rank || '-',
-            score: disc.score ?? '-',
-            streaks: disc.streaks || [],
-        });
-        const preview = el('share-preview');
-        const url = URL.createObjectURL(shareBlob);
-        preview.textContent = '';
+        shareBlob = await ShareCard.generate({ rank: rankOrdinal, score, firstHalfScore: firstHalf });
         const img = document.createElement('img');
-        img.src = url;
-        img.alt = '共有カード';
+        img.src = URL.createObjectURL(shareBlob);
+        // 画像だけで成績を伝えるので、読み上げ用に同じ内容を添える
+        img.alt = `成績：順位 ${rank}位、得点 ${score}点、前半 ${firstHalf}点`;
         img.className = 'share-preview-img';
+        img.width = 1920;
+        img.height = 1080;
         preview.appendChild(img);
         showEl(el('share-area'));
     } catch (e) {
         console.error('共有画像の生成に失敗:', e);
+        // 画像を作れなくても、成績は文字で伝える
+        const fallback = document.createElement('p');
+        fallback.className = 'my-note';
+        fallback.textContent = `順位 ${rank}位　得点 ${score}点　前半 ${firstHalf}点（共有用の画像を作れませんでした）`;
+        preview.appendChild(fallback);
     }
 }
 
@@ -820,13 +800,13 @@ function downloadShareBlob() {
     if (!shareBlob) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(shareBlob);
-    a.download = 'ciq_result.png';
+    a.download = 'ciq_result.jpg';
     a.click();
 }
 
 async function shareResult() {
     if (!shareBlob) return;
-    const file = new File([shareBlob], 'ciq_result.png', { type: 'image/png' });
+    const file = new File([shareBlob], 'ciq_result.jpg', { type: 'image/jpeg' });
     const shareData = { text: getShareText(), files: [file] };
     if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
         try {
@@ -839,12 +819,6 @@ async function shareResult() {
     downloadShareBlob();
     navigator.clipboard.writeText(getShareText()).catch(() => {});
     showToast('画像を保存しました。テキストはコピー済みです。', 'success');
-}
-
-function ordinal(n) {
-    const s = ['th', 'st', 'nd', 'rd'];
-    const v = n % 100;
-    return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 // ---------- イベント ----------

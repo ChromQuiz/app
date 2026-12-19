@@ -131,6 +131,7 @@ Deno.serve(withCors(async (req) => {
       rank: ordinal(own.rank),
       rankNumber: own.rank,
       score: own.score,
+      firstHalfScore: own.firstHalfScore,
       streaks: own.streaks,
       totalQuestions: project.question_count,
     });
