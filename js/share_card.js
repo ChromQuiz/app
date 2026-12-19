@@ -7,7 +7,7 @@
 // サイトに同梱して使う(端末ごとに見た目が変わらないように)。読み込めなかったときは、端末のフォントで書く。
 
 const ShareCard = (() => {
-    const TEMPLATE_URL = 'assets/share_card.jpg?v=2';
+    const TEMPLATE_URL = 'assets/share_card.jpg?v=3';
     const FONT_URL = 'fonts/BarlowCondensed-ExtraBold-latin.woff2';
     const FONT_NAME = 'CIQ Card Numerals';
     const FONT_WEIGHT = 800;
