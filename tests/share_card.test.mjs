@@ -17,14 +17,28 @@ describe('共有カード（js/share_card.js）', () => {
   });
 
   it('書き込むのは、順位・得点・前半の3つだけ（連答は出さない）', () => {
-    expect(card).toMatch(/drawNumber\(ctx, FIELDS\.rank, rank\)/);
-    expect(card).toMatch(/drawNumber\(ctx, FIELDS\.score, score\)/);
-    expect(card).toMatch(/drawNumber\(ctx, FIELDS\.firstHalf, firstHalfScore\)/);
+    expect(card).toMatch(/drawValue\(ctx, rank, RANK\.x, RANK\.y, ownRankSize\)/);
+    expect(card).toMatch(/drawValue\(ctx, score, SCORE\.x, SCORE\.y, subSize\)/);
+    expect(card).toMatch(/drawValue\(ctx, firstHalfScore, FIRST_HALF\.x, FIRST_HALF\.y, subSize\)/);
     expect(card).not.toMatch(/streak/i);
   });
 
-  it('桁が多いときは、欄からはみ出さないよう小さくする', () => {
-    expect(card).toMatch(/if \(width > field\.maxWidth\)/);
+  it('順位の大きさは「102nd」が入る大きさで固定。得点・前半はその比で決める。それより広い順位だけ小さくする', () => {
+    expect(card).toMatch(/const RANK_WIDEST = '102nd'/);
+    expect(card).toMatch(/const subSize = Math\.round\(size \* SUB_SCALE\)/);
+    expect(card).toMatch(/rankWidth > RANK\.maxWidth \? Math\.floor\(size \* RANK\.maxWidth \/ rankWidth\) : size/);
+  });
+
+  it('序数（st / nd / rd / th）を分けて、小さく右上に書く', () => {
+    expect(card).toMatch(/match\(\/\^\(\\d\+\)\(st\|nd\|rd\|th\)\?\$\/\)/);
+    expect(card).toMatch(/baseline - size \* SUFFIX_RAISE/);
+  });
+
+  it('数字のフォントは同梱した Barlow Condensed（ライセンスも同梱）。読めなければ端末のフォント', () => {
+    expect(card).toMatch(/const FONT_URL = 'fonts\/BarlowCondensed-ExtraBold-latin\.woff2'/);
+    expect(existsSync(resolve(ROOT, 'fonts/BarlowCondensed-ExtraBold-latin.woff2'))).toBe(true);
+    expect(read('fonts/BarlowCondensed-OFL.txt')).toContain('SIL Open Font License');
+    expect(card).toMatch(/"SF Pro Display", -apple-system/);
   });
 });
 
@@ -45,8 +59,10 @@ describe('成績照会の欄（my.html / js/my.js）', () => {
     expect(my).toMatch(/fallback\.textContent = `順位 \$\{rank\}位/);
   });
 
-  it('サーバーの前半の得点を使う', () => {
+  it('サーバーの前半の得点を使い、順位は序数（disc.rank）で画像に書く', () => {
     expect(my).toMatch(/disc\.firstHalfScore/);
+    expect(my).toMatch(/const rankOrdinal = disc\.rank \|\| String\(rank\)/);
+    expect(my).toMatch(/ShareCard\.generate\(\{ rank: rankOrdinal, score, firstHalfScore: firstHalf \}\)/);
     expect(read('supabase/functions/disclose-result/index.ts')).toMatch(/firstHalfScore: own\.firstHalfScore/);
   });
 

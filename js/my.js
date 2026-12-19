@@ -770,12 +770,13 @@ function getShareText() {
 async function generateShareCard(disc) {
     shareProjectName = el('my-title').textContent || 'CIQ';
     const rank = disc.rankNumber ?? '-';
+    const rankOrdinal = disc.rank || String(rank);   // 画像には序数(例: 5th)で書く
     const score = disc.score ?? '-';
     const firstHalf = disc.firstHalfScore ?? '-';
     const preview = el('share-preview');
     preview.textContent = '';
     try {
-        shareBlob = await ShareCard.generate({ rank, score, firstHalfScore: firstHalf });
+        shareBlob = await ShareCard.generate({ rank: rankOrdinal, score, firstHalfScore: firstHalf });
         const img = document.createElement('img');
         img.src = URL.createObjectURL(shareBlob);
         // 画像だけで成績を伝えるので、読み上げ用に同じ内容を添える
