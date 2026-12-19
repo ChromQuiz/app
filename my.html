@@ -27,7 +27,7 @@
     <script defer src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script>
     <script defer src="js/turnstile.js?v=4"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=206">
+    <link rel="stylesheet" href="css/pages.css?v=207">
 </head>
 <body class="page-wrapper page-my">
     <div class="page-container" role="main">
@@ -213,26 +213,23 @@
                 <div class="page-msg" id="late-msg" role="status" aria-live="polite"></div>
             </section>
 
-            <!-- 成績(照会期間中のみ) -->
+            <!-- 成績照会(照会期間中のみ) -->
             <section class="my-section" id="result-section" aria-labelledby="result-heading" hidden>
                 <div class="my-section-head">
-                    <h2 id="result-heading">成績</h2>
+                    <h2 id="result-heading">成績照会</h2>
                 </div>
-                <button type="button" class="page-btn" id="view-result-btn">成績を表示する</button>
+                <p class="my-note" id="result-lead">順位・得点・前半の得点を、共有用の画像で確認できます。</p>
+                <button type="button" class="btn secondary u-full-width" id="view-result-btn">成績を表示する</button>
                 <div class="page-msg" id="result-msg" role="alert" aria-live="assertive"></div>
-                <div id="result-view" class="u-hidden" role="region" aria-label="成績結果">
-                    <div class="result-header">
-                        <div class="result-name" id="result-name"></div>
-                        <div class="result-rank" id="result-rank"></div>
-                        <div class="result-score-line"><span class="result-score" id="result-score"></span><span class="result-score-unit">pts</span></div>
-                        <div class="result-streaks" id="result-streaks"></div>
-                    </div>
-                    <div id="share-area" class="u-hidden">
-                        <div id="share-preview"></div>
-                        <div class="share-buttons">
-                            <button type="button" class="share-btn share-main" id="share-main-btn" title="シェア" aria-label="成績をシェア"><span data-icon="share-from-square" aria-hidden="true"></span></button>
-                            <button type="button" class="share-btn share-download" id="share-download-btn" title="画像を保存" aria-label="成績画像をダウンロード"><span data-icon="download" aria-hidden="true"></span></button>
-                        </div>
+                <div id="result-view" class="result-card-view u-hidden" role="region" aria-labelledby="result-heading">
+                    <div id="share-preview"></div>
+                    <div class="share-buttons u-hidden" id="share-area">
+                        <button type="button" class="btn secondary" id="share-main-btn">
+                            <span data-icon="share-from-square" aria-hidden="true"></span> 共有する
+                        </button>
+                        <button type="button" class="btn secondary" id="share-download-btn">
+                            <span data-icon="download" aria-hidden="true"></span> 画像を保存
+                        </button>
                     </div>
                     <p class="my-note">共有端末をお使いの場合は、確認後にログアウトしてください。</p>
                 </div>
@@ -257,7 +254,7 @@
     </div>
 
     <script defer src="js/email.js?v=14"></script>
-    <script defer src="js/share_card.js?v=4"></script>
-    <script defer src="js/my.js?v=29"></script>
+    <script defer src="js/share_card.js?v=5"></script>
+    <script defer src="js/my.js?v=30"></script>
 </body>
 </html>

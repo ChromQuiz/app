@@ -311,7 +311,7 @@ describe('disclose-result（MY-30〜35）', () => {
     const { call } = await setup('disclose-result', { entry: { checked_in: true }, rpc: confirmed, extra: { entries: entries(), final_results: results() } });
     const r = await call(creds);
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ ok: true, entryNumber: 7, affiliation: '開成高', grade: '２年', score: 3, streaks: [2, 1], rank: '2nd', rankNumber: 2, totalQuestions: 4 });
+    expect(r.json).toMatchObject({ ok: true, entryNumber: 7, affiliation: '開成高', grade: '２年', score: 3, firstHalfScore: 2, streaks: [2, 1], rank: '2nd', rankNumber: 2, totalQuestions: 4 });
   });
 
   it('同点でも連答が長いほうが上位。連答も同じなら同順位', async () => {

@@ -567,144 +567,34 @@ body.page-question .header-center {
   color: var(--accent);
 }
 
-/* 成績表示(my内) */
-.result-header {
-  padding: var(--sp-4) 0 var(--sp-5);
-  text-align: center;
-}
-
-.result-name {
-  font-size: var(--text-heading);
-  font-weight: 600;
-  margin-bottom: var(--sp-3);
-}
-
-.result-rank {
-  display: inline-block;
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--gold-600);
-  margin-bottom: var(--sp-3);
-}
-
-.result-score-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--sp-2);
-}
-
-.result-score {
-  font-family: var(--font-mono);
-  font-size: var(--text-hero);
-  font-weight: 600;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-}
-
-.result-score-unit {
-  font-family: var(--font-mono);
-  font-size: var(--text-body);
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-.result-streaks {
-  margin-top: var(--sp-4);
-}
-
-.streak-title {
-  font-size: var(--text-caption);
-  font-weight: 600;
-  letter-spacing: var(--ls-caps);
-  color: var(--ink-2);
-  text-transform: uppercase;
-  margin-bottom: var(--sp-2);
-}
-
-.streak-list {
-  display: flex;
-  justify-content: center;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-}
-
-.streak-item {
+/* 成績照会(my内)。成績は共有用の画像に書き込み、画像の外には重ねて出さない */
+.result-card-view {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 84px;
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-}
-
-.streak-label {
-  font-size: var(--text-caption);
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.streak-val {
-  font-family: var(--font-mono);
-  font-size: var(--text-title);
-  font-weight: 600;
-}
-
-/* SNS共有 */
-#share-area {
-  margin-top: var(--sp-5);
-  padding-top: var(--sp-5);
-  border-top: 1px solid var(--line);
+  gap: var(--sp-4);
 }
 
 #share-preview {
   display: flex;
   justify-content: center;
-  margin-bottom: var(--sp-4);
 }
 
 .share-preview-img {
-  max-width: min(360px, 100%);
+  display: block;
+  width: 100%;
+  height: auto;
   border-radius: var(--r-md);
   border: 1px solid var(--line);
 }
 
 .share-buttons {
   display: flex;
-  justify-content: center;
+  flex-wrap: wrap;
   gap: var(--sp-3);
 }
 
-.share-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--r-full);
-  font-size: var(--text-body);
-  transition: background var(--t-micro) var(--ease), color var(--t-micro) var(--ease);
-}
-
-.share-btn.share-main {
-  background: var(--brand-600);
-  color: var(--brand-ink);
-}
-
-.share-btn.share-main:hover {
-  background: var(--brand-700);
-}
-
-.share-btn.share-download {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-}
-
-.share-btn.share-download:hover {
-  border-color: var(--ink-3);
+.share-buttons .btn {
+  flex: 1 1 160px;
 }
 
 /* ============================================================
@@ -1664,11 +1554,6 @@ body.page-wrapper:has(#terms-card) .page-container {
   color: var(--accent);
 }
 
-.share-main,
-.share-download {
-  flex: 1 1 180px;
-}
-
 /* ============================================================
    CIQ Swift App Spacing Correction
    ------------------------------------------------------------
@@ -2388,21 +2273,6 @@ body.page-admin .danger-zone {
   body.page-admin .email-notification-card {
     padding-inline: 14px;
   }
-}
-
-/* Numeric typography contract — page-specific ordinary numbers. */
-.result-rank,
-.result-score,
-.result-score-unit,
-.streak-val {
-  font-family: var(--font-display);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.result-score-unit {
-  font-family: var(--font-text);
-  letter-spacing: -0.01em;
 }
 
 .phase-block {
