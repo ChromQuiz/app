@@ -72,3 +72,17 @@ describe('成績照会の欄（my.html / js/my.js）', () => {
     expect(html).toMatch(/class="btn secondary" id="share-download-btn">\s*<span data-icon="download" aria-hidden="true"><\/span> 画像を保存/);
   });
 });
+
+describe('成績照会は最初から画像を出す（js/my.js）', () => {
+  const my = readFileSync(new URL('../js/my.js', import.meta.url), 'utf8');
+  it('照会期間中なら、ログイン後に一度だけ自動で取りに行く', () => {
+    expect(my).toMatch(/if \(myCapabilities\.disclosureOpen && !resultRequested\) \{\s*resultRequested = true;\s*viewResult\(\);/);
+  });
+  it('ログアウトで取り直せる状態に戻す', () => {
+    expect(my).toMatch(/function logout\(\)[\s\S]*?resultRequested = false;[\s\S]*?showAuth\(\);/);
+  });
+  it('共有文の感嘆符は画像に合わせて1つ', () => {
+    expect(my).toContain('に参加しました！`');
+    expect(my).not.toContain('しました！！');
+  });
+});
