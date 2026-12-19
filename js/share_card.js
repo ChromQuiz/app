@@ -16,8 +16,10 @@ const ShareCard = (() => {
     const INK = '#2b3a66';            // 画像の文字と同じ紺
     const SHADOW = 'rgba(0, 0, 0, 0.32)';
 
-    // 順位の大きさは、いちばん長くなる「102nd」が欄に入る大きさで固定する(人によって大きさが変わらない)。
-    const RANK_WIDEST = '102nd';
+    // 順位の大きさは全員同じ。1位〜RANK_LIMIT位のうち、いちばん幅の広い順位(このフォントでは 142nd)が
+    // 欄に入る大きさで固定する。数字の幅がそろっていないフォントなので、実際に測って決める。
+    // 参加者が RANK_LIMIT 人をこえる大会では、ここを増やす(桁が増えると全員の数字が小さくなる)。
+    const RANK_LIMIT = 199;
     const RANK = { x: 610, y: 860, maxWidth: 540, maxSize: 360 };
     const SUFFIX_SCALE = 0.5;         // 「st / nd / rd / th」は小さく右上に(画像のロゴ「13th」と同じ書き方)
     const SUFFIX_RAISE = 0.33;        // 数字の大きさに対する、序数の持ち上げ
@@ -59,6 +61,12 @@ const ShareCard = (() => {
 
     const fontAt = size => `${FONT_WEIGHT} ${size}px ${FONT_STACK}`;
 
+    function ordinal(n) {
+        const v = n % 100;
+        if (v >= 11 && v <= 13) return `${n}th`;
+        return n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+    }
+
     // 「102nd」→ ['102', 'nd']。数字だけ(得点など)は序数なし
     function splitOrdinal(value) {
         const m = String(value ?? '-').match(/^(\d+)(st|nd|rd|th)?$/);
@@ -77,9 +85,12 @@ const ShareCard = (() => {
     }
 
     function rankSize(ctx) {
-        const [num, suffix] = splitOrdinal(RANK_WIDEST);
-        const width = measure(ctx, num, suffix, RANK.maxSize).total;
-        return width > RANK.maxWidth ? Math.floor(RANK.maxSize * RANK.maxWidth / width) : RANK.maxSize;
+        let widest = 0;
+        for (let n = 1; n <= RANK_LIMIT; n += 1) {
+            const [num, suffix] = splitOrdinal(ordinal(n));
+            widest = Math.max(widest, measure(ctx, num, suffix, RANK.maxSize).total);
+        }
+        return widest > RANK.maxWidth ? Math.floor(RANK.maxSize * RANK.maxWidth / widest) : RANK.maxSize;
     }
 
     function drawValue(ctx, value, cx, baseline, size) {
@@ -115,11 +126,7 @@ const ShareCard = (() => {
 
         const size = rankSize(ctx);
         const subSize = Math.round(size * SUB_SCALE);
-        // 「102nd」より幅の広い順位(例: 108th)だけは、欄からはみ出さないよう、その人のぶんを小さくする
-        const [rankNum, rankSuffix] = splitOrdinal(rank);
-        const rankWidth = measure(ctx, rankNum, rankSuffix, size).total;
-        const ownRankSize = rankWidth > RANK.maxWidth ? Math.floor(size * RANK.maxWidth / rankWidth) : size;
-        drawValue(ctx, rank, RANK.x, RANK.y, ownRankSize);
+        drawValue(ctx, rank, RANK.x, RANK.y, size);
         drawValue(ctx, score, SCORE.x, SCORE.y, subSize);
         drawValue(ctx, firstHalfScore, FIRST_HALF.x, FIRST_HALF.y, subSize);
 

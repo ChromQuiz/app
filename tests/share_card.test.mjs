@@ -17,16 +17,17 @@ describe('共有カード（js/share_card.js）', () => {
   });
 
   it('書き込むのは、順位・得点・前半の3つだけ（連答は出さない）', () => {
-    expect(card).toMatch(/drawValue\(ctx, rank, RANK\.x, RANK\.y, ownRankSize\)/);
+    expect(card).toMatch(/drawValue\(ctx, rank, RANK\.x, RANK\.y, size\)/);
     expect(card).toMatch(/drawValue\(ctx, score, SCORE\.x, SCORE\.y, subSize\)/);
     expect(card).toMatch(/drawValue\(ctx, firstHalfScore, FIRST_HALF\.x, FIRST_HALF\.y, subSize\)/);
     expect(card).not.toMatch(/streak/i);
   });
 
-  it('順位の大きさは「102nd」が入る大きさで固定。得点・前半はその比で決める。それより広い順位だけ小さくする', () => {
-    expect(card).toMatch(/const RANK_WIDEST = '102nd'/);
+  it('順位の大きさは全員同じ。1〜199位でいちばん幅の広い順位が入る大きさで固定し、得点・前半はその比で決める', () => {
+    expect(card).toMatch(/const RANK_LIMIT = 199;/);
+    expect(card).toMatch(/for \(let n = 1; n <= RANK_LIMIT; n \+= 1\)/);
     expect(card).toMatch(/const subSize = Math\.round\(size \* SUB_SCALE\)/);
-    expect(card).toMatch(/rankWidth > RANK\.maxWidth \? Math\.floor\(size \* RANK\.maxWidth \/ rankWidth\) : size/);
+    expect(card).not.toMatch(/ownRankSize/);
   });
 
   it('序数（st / nd / rd / th）を分けて、小さく右上に書く', () => {
