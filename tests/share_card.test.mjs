@@ -30,9 +30,10 @@ describe('共有カード（js/share_card.js）', () => {
     expect(card).not.toMatch(/ownRankSize/);
   });
 
-  it('序数（st / nd / rd / th）を分けて、小さく右上に書く', () => {
-    expect(card).toMatch(/match\(\/\^\(\\d\+\)\(st\|nd\|rd\|th\)\?\$\/\)/);
-    expect(card).toMatch(/baseline - size \* SUFFIX_RAISE/);
+  it('序数（st / nd / rd / th）は上付きにせず数字と同じ大きさで並べ、影は付けない', () => {
+    expect(card).not.toMatch(/SUFFIX_RAISE|splitOrdinal/);
+    expect(card).not.toMatch(/shadow/i);
+    expect(card).toMatch(/ctx\.fillText\(String\(value \?\? '-'\), cx, baseline\)/);
   });
 
   it('数字のフォントは同梱した Barlow Condensed（ライセンスも同梱）。読めなければ端末のフォント', () => {
