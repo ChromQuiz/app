@@ -19,7 +19,8 @@ async function pepper(clientHash) {
   return pepperHash(clientHash);
 }
 
-const project = (over = {}) => ({ id: PROJECT, name: 'CIQ the 9th', entry_open: true, period_start: PAST, period_end: null, disclosure_enabled: true, disclosure_period_start: null, disclosure_period_end: null, question_count: 4, ...over });
+const TEST_PUBLIC_N = 'PUBNxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+const project = (over = {}) => ({ id: PROJECT, name: 'CIQ the 9th', entry_open: true, period_start: PAST, period_end: null, disclosure_enabled: true, disclosure_period_start: null, disclosure_period_end: null, question_count: 4, rsa_public_key: { kty: 'RSA', n: TEST_PUBLIC_N, e: 'AQAB' }, pii_key_version: 1, ...over });
 
 async function setup(name, { entry = {}, proj = {}, extra = {}, rpc = {}, env = {}, mocks } = {}) {
   // 先に関数を読み込んで環境を整える（ペッパーの計算は、同じ環境で行う）
@@ -27,7 +28,7 @@ async function setup(name, { entry = {}, proj = {}, extra = {}, rpc = {}, env = 
   const call = await loadFunction(name, { db, env, mocks });
   const email_hash_v2 = await pepper(sha(EMAIL));
   const disclosure_password_hash_v2 = await pepper(sha(PASSWORD));
-  db.tables.entries.push({ id: IDS.me, project_id: PROJECT, entry_number: 7, status: 'registered', checked_in: false, affiliation: '開成高', grade: '２年', entry_name: 'やま', message: 'm', inquiry: '', is_chubu: false, created_at: '2026-07-03T00:00:00Z', email_hash_v2, disclosure_password_hash_v2, ...entry });
+  db.tables.entries.push({ id: IDS.me, project_id: PROJECT, entry_number: 7, status: 'registered', checked_in: false, affiliation: '開成高', grade: '２年', entry_name: 'やま', message: 'm', inquiry: '', is_chubu: false, created_at: '2026-07-03T00:00:00Z', pii_key_version: 1, pii_names_missing: false, pii_reentered_at: null, email_hash_v2, disclosure_password_hash_v2, ...entry });
   return { db, call };
 }
 const creds = { projectId: PROJECT, emailHash: sha(EMAIL), disclosurePasswordHash: sha(PASSWORD) };
@@ -135,7 +136,7 @@ describe('my-entry（MY-02〜05、API-01、API-05、API-07）', () => {
     const caps = async (entry, proj) => (await (await setup('my-entry', { entry, proj, mocks: QR_MOCK })).call(creds)).json.capabilities;
 
     it('受付中: 編集できる（登録済み・キャンセル待ち）。遅刻の連絡は出ない', async () => {
-      expect(await caps({}, {})).toEqual({ editable: true, canMarkLate: false, cancellable: true, disclosureOpen: false });
+      expect(await caps({}, {})).toEqual({ editable: true, canMarkLate: false, cancellable: true, disclosureOpen: false, nameReentry: { required: false, available: false, done: false, deadline: null } });
       expect((await caps({ status: 'waitlist' }, {})).editable).toBe(true);
     });
 
@@ -151,14 +152,14 @@ describe('my-entry（MY-02〜05、API-01、API-05、API-07）', () => {
 
     it('受付済み: 編集・遅刻・キャンセルのどれもできない。成績照会は、受付済みの人だけ', async () => {
       const c = await caps({ checked_in: true }, { entry_open: false, disclosure_enabled: true });
-      expect(c).toEqual({ editable: false, canMarkLate: false, cancellable: false, disclosureOpen: true });
+      expect(c).toEqual({ editable: false, canMarkLate: false, cancellable: false, disclosureOpen: true, nameReentry: { required: false, available: false, done: false, deadline: null } });
       expect((await caps({ checked_in: false }, { disclosure_enabled: true })).disclosureOpen).toBe(false);
     });
 
     it('キャンセル済み: 何もできない。二次元コードは返さない', async () => {
       const { call } = await setup('my-entry', { entry: { status: 'canceled' }, mocks: QR_MOCK });
       const r = await call(creds);
-      expect(r.json.capabilities).toEqual({ editable: false, canMarkLate: false, cancellable: false, disclosureOpen: false });
+      expect(r.json.capabilities).toEqual({ editable: false, canMarkLate: false, cancellable: false, disclosureOpen: false, nameReentry: { required: false, available: false, done: false, deadline: null } });
       expect(r.json.qrSvg).toBe('');
     });
 
@@ -171,7 +172,7 @@ describe('my-entry（MY-02〜05、API-01、API-05、API-07）', () => {
 });
 
 describe('edit-entry（MY-18、API-03）', () => {
-  const body = { ...creds, encryptedPii: 'x'.repeat(100), publicProfile: { entryName: 'やま2', affiliation: '開成高', grade: '２年', message: 'hi', inquiry: '', isChubu: true } };
+  const body = { ...creds, publicKeyN: TEST_PUBLIC_N, encryptedPii: 'x'.repeat(100), publicProfile: { entryName: 'やま2', affiliation: '開成高', grade: '２年', message: 'hi', inquiry: '', isChubu: true } };
 
   it('受付中は更新できて、再計算（繰り上げ込み）が呼ばれる。更新されるのは自分のエントリーだけ', async () => {
     const { call, db } = await setup('edit-entry', { extra: { entries: [{ id: IDS.a, project_id: PROJECT, entry_number: 1, status: 'registered', checked_in: false, entry_name: '他の人' }] } });

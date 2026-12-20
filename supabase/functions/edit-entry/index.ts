@@ -12,6 +12,7 @@ import { logServiceEvent } from '../_shared/audit.ts';
 import { isEntryWindowOpen } from '../_shared/entry_window.ts';
 import { mergeParticipantProfile, validateEntryInput } from '../_shared/entry_profile.ts';
 import { triggerPromotionNotices } from '../_shared/promotion_notice.ts';
+import { loadProjectPublicKey } from '../_shared/project_key.ts';
 
 type PublicProfile = {
   entryName?: string;
@@ -90,6 +91,12 @@ Deno.serve(withCors(async (req) => {
 
     const inputError = validateEntryInput(publicProfile, encryptedPii);
     if (inputError) return jsonResponse({ error: inputError }, 400);
+
+    // 大会の今の公開鍵で暗号化したか(鍵を作り直す前に開いた画面で暗号化していないか)
+    const publicKey = await loadProjectPublicKey(supabase, projectId);
+    if (!publicKey?.n || String(body.publicKeyN || '') !== String(publicKey.n)) {
+      return jsonResponse({ error: '大会の情報が新しくなっています。ページを再読み込みして、もう一度入力してください。', code: 'STALE_PUBLIC_KEY' }, 409);
+    }
 
     const profile = publicProfile || {};
     const merged = mergeParticipantProfile(

@@ -19,7 +19,7 @@
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/project_icon.js?v=1"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=77"></script>
+    <script defer src="js/supabase_api.js?v=78"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
@@ -27,7 +27,7 @@
     <script defer src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script>
     <script defer src="js/turnstile.js?v=4"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=207">
+    <link rel="stylesheet" href="css/pages.css?v=208">
 </head>
 <body class="page-wrapper page-my">
     <div class="page-container" role="main">
@@ -88,6 +88,38 @@
 
         <!-- ハブ本体 -->
         <div id="hub" class="u-hidden">
+            <!-- 氏名・カナの入れ直し(大会の鍵を作り直した大会で、入れ直しが要る人だけ) -->
+            <section class="my-section" id="name-reentry-section" aria-labelledby="name-reentry-heading" hidden>
+                <div class="my-section-head">
+                    <h2 id="name-reentry-heading">氏名の再入力のお願い</h2>
+                </div>
+                <p class="my-note" id="name-reentry-lead"></p>
+                <form id="name-reentry-form" novalidate>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="required" for="n-family-name">姓</label>
+                            <input type="text" id="n-family-name" maxlength="30" name="family-name" required autocomplete="family-name" placeholder="山田">
+                        </div>
+                        <div class="form-group">
+                            <label class="required" for="n-first-name">名</label>
+                            <input type="text" id="n-first-name" maxlength="30" name="first-name" required autocomplete="given-name" placeholder="太郎">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="required" for="n-family-kana">セイ</label>
+                            <input type="text" id="n-family-kana" maxlength="40" required placeholder="ヤマダ" pattern="^[ァ-ヴー]+$" title="全角カタカナで入力してください">
+                        </div>
+                        <div class="form-group">
+                            <label class="required" for="n-first-kana">メイ</label>
+                            <input type="text" id="n-first-kana" maxlength="40" required placeholder="タロウ" pattern="^[ァ-ヴー]+$" title="全角カタカナで入力してください">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn u-full-width" id="name-reentry-btn">氏名を保存する</button>
+                    <div class="page-msg" id="name-reentry-msg" role="status" aria-live="polite"></div>
+                </form>
+            </section>
+
             <!-- 受付番号 + 二次元コード(主役) -->
             <section class="page-card my-entry-card" aria-label="受付情報">
                 <div class="my-status-row" id="my-status" aria-live="polite"></div>
@@ -255,6 +287,6 @@
 
     <script defer src="js/email.js?v=14"></script>
     <script defer src="js/share_card.js?v=9"></script>
-    <script defer src="js/my.js?v=32"></script>
+    <script defer src="js/my.js?v=33"></script>
 </body>
 </html>

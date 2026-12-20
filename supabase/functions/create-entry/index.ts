@@ -6,6 +6,7 @@ import { emailVerificationRequired, verifyEmailVerifiedToken } from '../_shared/
 import { ParticipantHashConfigError, pepperHash } from '../_shared/participant_hash.ts';
 import { validateEntryInput } from '../_shared/entry_profile.ts';
 import { TurnstileConfigError, TurnstileError, verifyTurnstile } from '../_shared/turnstile.ts';
+import { loadProjectPublicKey } from '../_shared/project_key.ts';
 
 // クライアントの SHA-256(hex) 形式検証: 64文字の小文字16進のみ許可(前後空白・大文字・非hexは不可)。
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -53,6 +54,12 @@ Deno.serve(withCors(async (req) => {
 
     const supabase = createServiceClient();
     await enforceIpRateLimit(supabase, { bucket: 'create_entry', ip: clientIp(req), projectId });
+
+    // 大会の今の公開鍵で暗号化したか(鍵を作り直す前に開いた画面で暗号化していないか)
+    const publicKey = await loadProjectPublicKey(supabase, String(projectId));
+    if (!publicKey?.n || String(body.publicKeyN || '') !== String(publicKey.n)) {
+      return jsonResponse({ error: '大会の情報が新しくなっています。ページを再読み込みして、もう一度エントリーしてください。', code: 'STALE_PUBLIC_KEY' }, 409);
+    }
 
     // v2(peppered)を生成。両方そろってから RPC を呼ぶ(pepper 未設定なら例外→RPC未実行)。
     const emailHashV2 = await pepperHash(emailHash);

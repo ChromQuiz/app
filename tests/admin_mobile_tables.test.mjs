@@ -45,7 +45,7 @@ describe('運営画面', () => {
 describe('運営画面: 参加者一覧', () => {
   it('幅の確保と折り返しなしは、スマホだけでなく、狭いウィンドウでも効く（メディアクエリの外）', () => {
     const css = read('css/pages.css');
-    expect(css).toMatch(/\n#tab-entries \.table-container table \{\s*min-width: 900px;/);
+    expect(css).toMatch(/\n#tab-entries \.table-container table \{\s*min-width: 980px;/);
     expect(css).toMatch(/\n#tab-entries \.table-container th,\s*#tab-entries \.table-container td \{\s*white-space: nowrap;/);
   });
 });

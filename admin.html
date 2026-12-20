@@ -13,13 +13,13 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=77"></script>
+    <script defer src="js/supabase_api.js?v=78"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
     <script defer src="js/shared.js?v=7"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=207">
+    <link rel="stylesheet" href="css/pages.css?v=208">
 </head>
 
 <body class="page-admin">
@@ -294,12 +294,14 @@
                     <div class="phase-block is-wide">
                         <h2>参加者一覧</h2>
                         <p class="hint">行を押すと、エントリーネーム・所属・学年・意気込みを直せます。</p>
+                        <p class="hint" id="name-reentry-count" hidden></p>
                         <div class="table-container u-table-scroll-md">
                             <table>
                                 <thead>
                                     <tr>
                                         <th>番号</th>
                                         <th>氏名・カナ</th>
+                                        <th>再入力</th>
                                         <th>エントリーネーム</th>
                                         <th>所属</th>
                                         <th>学年</th>
@@ -309,7 +311,7 @@
                                     </tr>
                                 </thead>
                                 <tbody id="admin-entries-tbody">
-                                    <tr><td colspan="8" class="loading-state">読み込み中…</td></tr>
+                                    <tr><td colspan="9" class="loading-state">読み込み中…</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -832,13 +834,13 @@
         </div>
     </div>
 
-    <script defer src="js/email_restore.js?v=1"></script>
+    <script defer src="js/email_restore.js?v=2"></script>
     <script defer src="js/admin.js?v=78"></script>
     <script defer src="js/upload_validation.js?v=7"></script>
     <script defer src="js/admin_scan.js?v=26"></script>
     <script defer src="js/admin_stats.js?v=31"></script>
     <script defer src="js/admin_graded_pdf.js?v=16"></script>
     <script defer src="js/entry_profile_history.js?v=1"></script>
-    <script defer src="js/admin_settings.js?v=76"></script>
+    <script defer src="js/admin_settings.js?v=77"></script>
 </body>
 </html>

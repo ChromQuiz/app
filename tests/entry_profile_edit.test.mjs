@@ -58,7 +58,7 @@ describe('edit-entry（参加者の編集）と運営の修正', () => {
 
   async function setup(entry) {
     const db = createFakeDb({
-      projects: [{ id: PROJECT, name: 'CIQ', entry_open: true, period_start: '2000-01-01T00:00:00Z', period_end: null }],
+      projects: [{ id: PROJECT, name: 'CIQ', entry_open: true, period_start: '2000-01-01T00:00:00Z', period_end: null, rsa_public_key: { kty: 'RSA', n: 'PUBN', e: 'AQAB' } }],
       entries: [],
       participant_auth_events: [],
     });
@@ -79,6 +79,7 @@ describe('edit-entry（参加者の編集）と運営の修正', () => {
     const { db, call } = await setup(staffFixed);
     const r = await call({
       ...creds,
+      publicKeyN: 'PUBN',
       encryptedPii: 'x'.repeat(100),
       baseProfile: { entryName: 'やま', affiliation: '開成高', grade: '２年', message: 'がんばる' },
       publicProfile: { entryName: 'やま', affiliation: '開成高', grade: '２年', message: '優勝します', inquiry: '', isChubu: false },
@@ -91,6 +92,7 @@ describe('edit-entry（参加者の編集）と運営の修正', () => {
     const { db, call } = await setup(staffFixed);
     await call({
       ...creds,
+      publicKeyN: 'PUBN',
       encryptedPii: 'x'.repeat(100),
       baseProfile: { entryName: 'やま', affiliation: '開成高等学校', grade: '２年', message: 'がんばる' },
       publicProfile: { entryName: 'やま', affiliation: '開成高等学校', grade: '３年', message: 'がんばる', inquiry: '', isChubu: false },
@@ -102,6 +104,7 @@ describe('edit-entry（参加者の編集）と運営の修正', () => {
     const { db, call } = await setup(staffFixed);
     await call({
       ...creds,
+      publicKeyN: 'PUBN',
       encryptedPii: 'x'.repeat(100),
       baseProfile: { entryName: 'やま', affiliation: '開成高', grade: '２年', message: 'がんばる' },
       publicProfile: { entryName: 'やま', affiliation: '開成中', grade: '２年', message: 'がんばる', inquiry: '', isChubu: false },

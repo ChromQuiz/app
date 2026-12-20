@@ -19,7 +19,8 @@ function stubTurnstile(result) {
 }
 const tsOk = (action) => ({ success: true, action, hostname: 'chromquiz.github.io' });
 
-const project = (over = {}) => ({ id: PROJECT, name: 'CIQ the 9th', entry_open: true, period_start: '2000-01-01T00:00:00Z', period_end: null, ...over });
+const TEST_PUBLIC_N = 'PUBNxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+const project = (over = {}) => ({ id: PROJECT, name: 'CIQ the 9th', entry_open: true, period_start: '2000-01-01T00:00:00Z', period_end: null, rsa_public_key: { kty: 'RSA', n: TEST_PUBLIC_N, e: 'AQAB' }, ...over });
 
 async function verifiedToken(email = EMAIL) {
   const { issueEmailVerifiedToken } = await import('../supabase/functions/_shared/email_verify.ts');
@@ -29,7 +30,7 @@ async function verifiedToken(email = EMAIL) {
 describe('create-entry（ENT-34、API-03、API-05、API-06）', () => {
   const rpcOk = { create_entry_atomic: () => ({ data: { entry_id: 'e9', entry_number: 9, status: 'registered' }, error: null }) };
   const bodyFor = async (over = {}) => ({
-    projectId: PROJECT, encryptedPii: 'x'.repeat(100), emailHash: sha(EMAIL), disclosurePasswordHash: sha('Abc12345'),
+    projectId: PROJECT, publicKeyN: TEST_PUBLIC_N, encryptedPii: 'x'.repeat(100), emailHash: sha(EMAIL), disclosurePasswordHash: sha('Abc12345'),
     emailVerifiedToken: await verifiedToken(), turnstileToken: 'ts', publicProfile: { entryName: 'やま', affiliation: '開成高', grade: '２年', message: '', inquiry: '', isChubu: false }, ...over,
   });
   async function make(rpc = rpcOk, env = TS_ENV) {

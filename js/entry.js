@@ -454,6 +454,7 @@ document.getElementById('entry-form').addEventListener('submit', async (e) => {
         const encryptedPII = await AppCrypto.encryptRSA(JSON.stringify(piiData), publicKeyJwk);
 
         const entry = await CIQSupabaseAPI.createEntry({
+            publicKeyN: publicKeyJwk.n,
             projectId,
             encryptedPii: encryptedPII,
             emailHash,

@@ -86,7 +86,28 @@
         };
     }
 
-    const api = { parseDelimited, normalizeMessageId, buildRestoreCandidates, buildRestoredPii };
+    // 氏名・カナの入れ直しの状態(管理画面のバッジ)。'waiting' / 'done' / null(関係のない行)
+    // キャンセル済みの行は数えない。サーバーの判定(name_reentry.ts)と同じ条件。
+    function nameReentryStatus(state, entryStatus) {
+        if (!state || entryStatus === 'canceled') return null;
+        const required = state.pii_names_missing === true
+            || Number(state.pii_key_version ?? 0) < Number(state.project_pii_key_version ?? 1);
+        if (required) return 'waiting';
+        return state.pii_reentered_at ? 'done' : null;
+    }
+
+    function summarizeNameReentry(states, entries) {
+        const statusById = new Map((entries || []).map(e => [e.id, e.status]));
+        const counts = { waiting: 0, done: 0 };
+        for (const state of states || []) {
+            if (!statusById.has(state.entry_id)) continue;
+            const result = nameReentryStatus(state, statusById.get(state.entry_id));
+            if (result) counts[result] += 1;
+        }
+        return counts;
+    }
+
+    const api = { parseDelimited, normalizeMessageId, buildRestoreCandidates, buildRestoredPii, nameReentryStatus, summarizeNameReentry };
     root.CIQEmailRestore = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

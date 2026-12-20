@@ -506,6 +506,13 @@ const CIQSupabaseAPI = {
         return data;
     },
 
+    // 参加者: 氏名・カナの入れ直し(大会の鍵を作り直した大会)
+    async reenterEntryNames(payload) {
+        const data = await this.invokePublicFunction('reenter-entry-names', payload);
+        if (!data?.ok) throw new Error(data?.error || '氏名を保存できませんでした。時間をおいてもう一度お試しください。');
+        return data;
+    },
+
     async markLate(payload) {
         const data = await this.invokePublicFunction('mark-late', payload);
         if (!data?.ok) throw new Error(data?.error || '遅刻の連絡を送信できませんでした。時間をおいてもう一度お試しください。');

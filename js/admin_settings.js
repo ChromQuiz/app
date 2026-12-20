@@ -1539,6 +1539,27 @@
         // 読めなくても(古い DB など)、一覧はこれまでどおり出す。
         let entryProfileHistory = new Map();
         const adminEntryRowRefs = new Map();   // entryId → { row, pii }(1行だけ描き直すため)
+        let adminPiiStates = new Map();        // entryId → 鍵の番号と氏名の入れ直しの状態(所有者・管理者だけ読める)
+
+        async function loadAdminPiiStates() {
+            try {
+                const states = await CIQSupabaseAPI.listEntryPiiStates(projectId);
+                adminPiiStates = new Map(states.map(st => [st.entry_id, st]));
+                return states;
+            } catch (e) {
+                console.warn('氏名の再入力の状態をスキップ:', e);
+                adminPiiStates = new Map();
+                return [];
+            }
+        }
+
+        function updateNameReentryCount(states, entries) {
+            const node = document.getElementById('name-reentry-count');
+            if (!node) return;
+            const counts = CIQEmailRestore.summarizeNameReentry(states, entries);
+            node.hidden = counts.waiting + counts.done === 0;
+            node.textContent = `氏名の再入力は、済んだ人が${counts.done}人、まだの人が${counts.waiting}人です。キャンセル済みの人は数えていません。`;
+        }
 
         async function loadEntryProfileHistory() {
             try {
@@ -1552,19 +1573,21 @@
 
         async function loadAdminEntries() {
             const tbody = document.getElementById('admin-entries-tbody');
-            setTableMessage(tbody, 8, '読み込み中…');
+            setTableMessage(tbody, 9, '読み込み中…');
             bindAdminEntryRowEditing(tbody);
 
             try {
-                const [entries] = await Promise.all([
+                const [entries, , piiStates] = await Promise.all([
                     getCachedAdminEntries() || CIQSupabaseAPI.listEntriesForAdmin(projectId),
                     loadEntryProfileHistory(),
+                    loadAdminPiiStates(),
                 ]);
+                updateNameReentryCount(piiStates, entries);
                 adminEntryRowRefs.clear();
                 window._entriesRaw = Object.fromEntries(entries.map(e => [e.id, normalizeSupabaseEntry(e)]));
                 entryNumbers = entries.map(e => e.entry_number || e.entryNumber).sort((a, b) => a - b);
                 if (!entries.length) {
-                    setTableMessage(tbody, 8, '名簿データがありません。');
+                    setTableMessage(tbody, 9, '名簿データがありません。');
                     window.setAdminEntriesCount?.(0);
                     return;
                 }
@@ -1608,7 +1631,7 @@
                     }).catch(e => console.warn('復号鍵の後追い読み込みをスキップ:', e));
                 }
             } catch (e) {
-                setTableMessage(tbody, 8, `参加者一覧を読み込めませんでした。ページを再読み込みしてください。（詳細：${errorDetail(e)}）`, 'td-loading-error');
+                setTableMessage(tbody, 9, `参加者一覧を読み込めませんでした。ページを再読み込みしてください。（詳細：${errorDetail(e)}）`, 'td-loading-error');
             }
         }
 
@@ -1649,11 +1672,18 @@
             const nameInfo = document.createDocumentFragment();
             const fullName = [pii?.familyName, pii?.firstName].filter(Boolean).join(' ');
             const fullKana = [pii?.familyNameKana, pii?.firstNameKana].filter(Boolean).join(' ');
-            const encryptedStatus = entry.encrypted_pii
+            const encryptedStatus = entry.encrypted_pii && !pii
                 ? (projectKeyStore.get() ? '復号不可' : '復号鍵なし')
                 : '';
             appendStackedText(nameInfo, fullName, fullKana || encryptedStatus);
             appendAdminEntryCell(row, nameInfo);
+
+            // 氏名の再入力(大会の鍵を作り直した大会)。済んだ人・まだの人をバッジで出す
+            const reentryTd = appendAdminEntryCell(row, document.createDocumentFragment());
+            reentryTd.classList.add('cell-status');
+            const reentry = CIQEmailRestore.nameReentryStatus(adminPiiStates.get(entry.id), entry.status);
+            if (reentry === 'waiting') reentryTd.appendChild(createBadge('badge warning', '再入力待ち'));
+            else if (reentry === 'done') reentryTd.appendChild(createBadge('badge success', '再入力済み'));
 
             // 公開項目(エントリーネーム・所属・学年)は、運営が直した今の値(entries の列)を出す。
             // 暗号化した個人情報の中の値は、参加者が最後に送った入力なので、運営の修正が入っていない。
