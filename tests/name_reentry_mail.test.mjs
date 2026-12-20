@@ -78,7 +78,8 @@ describe('send-email: name_reentry_requests', () => {
     expect(sent[0].text).toContain('マイエントリー：https://chromquiz.github.io/app/my.html?pid=ciq13');
     expect(sent[0].text).toContain('今回の不具合で、個人情報が外部に漏れたことはありません。');
     expect(sent[0].text).toContain('CIQ the 13th 実行委員会');
-    expect(sent[0].html).toContain('マイエントリーを開く');
+    expect(sent[0].html).toContain('>マイエントリー<');
+    expect(sent[0].text).toContain('受付番号、受付用二次元コード、エントリーネームなどの内容は変わりません。');
     expect(JSON.stringify(r.json)).not.toContain('@example.com');
     expect(db.tables.email_events.filter((e) => e.template === 'name_reentry_request' && e.status === 'sent')).toHaveLength(2);
   });

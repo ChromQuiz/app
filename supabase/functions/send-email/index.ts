@@ -312,7 +312,7 @@ function nameReentryRequest(data: Record<string, unknown>): EmailTemplate {
     'お手数ですが、マイエントリーにログインし、画面のいちばん上に出る欄から、氏名とフリガナをもう一度入力してください。',
   ];
   const notes = [
-    '・エントリーは有効なままです。受付番号、当日受付の二次元コード、エントリーネームなどの内容は変わりません。',
+    '・エントリーは有効なままです。受付番号、受付用二次元コード、エントリーネームなどの内容は変わりません。',
     '・氏名とフリガナは公開されません。',
     '・今回の不具合で、個人情報が外部に漏れたことはありません。',
   ];
@@ -323,7 +323,7 @@ function nameReentryRequest(data: Record<string, unknown>): EmailTemplate {
     html: mailShell(name, `
       ${paragraphs.map((text) => mailText(text)).join('')}
       ${mailRows(rows)}
-      ${mailButtons('マイエントリーを開く', myUrl)}
+      ${mailButtons('マイエントリー', myUrl)}
       ${notes.map((text) => mailNote(text).replace('margin:0 0 20px', 'margin:0 0 6px')).join('')}
       ${mailText(`${name} 実行委員会`, 'margin:18px 0 0;')}
     `),
