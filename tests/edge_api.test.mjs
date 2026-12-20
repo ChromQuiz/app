@@ -85,9 +85,11 @@ describe.each(STAFF)('管理者向け: $name', (spec) => {
 
 describe('project-key（秘密鍵の保管）', () => {
   const JWK = { kty: 'RSA', n: 'x', e: 'AQAB', d: 'secret-d' };
+  const OTHER_JWK = { kty: 'RSA', n: 'other-project', e: 'AQAB', d: 'other-d' };
+  const projects = [{ id: PROJECT, rsa_public_key: { kty: 'RSA', n: 'x', e: 'AQAB' } }];
 
   it('保管した鍵は、暗号化されて保存され、取り出すと元に戻る。平文は DB に残らない', async () => {
-    const db = createFakeDb({ project_members: members, project_private_keys: [] }, { users });
+    const db = createFakeDb({ projects, project_members: members, project_private_keys: [] }, { users });
     const call = await loadFunction('project-key', { db });
     const store = await call({ action: 'store', projectId: PROJECT, privateKeyJwk: JWK }, { token: 'tok-admin' });
     expect(store.json).toEqual({ ok: true });
@@ -100,7 +102,7 @@ describe('project-key（秘密鍵の保管）', () => {
 
   it('API-07 保管用の秘密が未設定・短いと、保管も取り出しも止まる', async () => {
     for (const secret of ['', 'short']) {
-      const db = createFakeDb({ project_members: members, project_private_keys: [{ project_id: PROJECT, encrypted_private_key: 'v1.AAAA' }] }, { users });
+      const db = createFakeDb({ projects, project_members: members, project_private_keys: [{ project_id: PROJECT, encrypted_private_key: 'v1.AAAA' }] }, { users });
       const call = await loadFunction('project-key', { db, env: { PROJECT_KEY_ENCRYPTION_SECRET: secret } });
       expect((await call({ action: 'store', projectId: PROJECT, privateKeyJwk: JWK }, { token: 'tok-admin' })).status).toBe(500);
       expect((await call({ action: 'fetch', projectId: PROJECT }, { token: 'tok-admin' })).status).toBe(500);
@@ -115,6 +117,45 @@ describe('project-key（秘密鍵の保管）', () => {
     expect(nf.json.error).toBe('この大会の鍵は保存されていません。');
     expect((await call({ action: 'store', projectId: PROJECT }, { token: 'tok-admin' })).status).toBe(400);
     expect((await call({ action: 'nope', projectId: PROJECT }, { token: 'tok-admin' })).status).toBe(400);
+  });
+});
+
+describe('project-key は、大会の公開鍵と対になっていない鍵を保存も受け渡しもしない', () => {
+  const JWK = { kty: 'RSA', n: 'x', e: 'AQAB', d: 'secret-d' };
+  const OTHER_JWK = { kty: 'RSA', n: 'other-project', e: 'AQAB', d: 'other-d' };
+  const projects = [{ id: PROJECT, rsa_public_key: { kty: 'RSA', n: 'x', e: 'AQAB' } }];
+
+  it('別の大会の鍵は 409 で断り、保存済みの鍵は書き換えない', async () => {
+    const db = createFakeDb({ projects, project_members: members, project_private_keys: [] }, { users });
+    const call = await loadFunction('project-key', { db });
+    expect((await call({ action: 'store', projectId: PROJECT, privateKeyJwk: JWK }, { token: 'tok-admin' })).json).toEqual({ ok: true });
+    const before = db.tables.project_private_keys[0].encrypted_private_key;
+    const r = await call({ action: 'store', projectId: PROJECT, privateKeyJwk: OTHER_JWK }, { token: 'tok-admin' });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe('KEY_MISMATCH');
+    expect(db.tables.project_private_keys[0].encrypted_private_key).toBe(before);
+    expect((await call({ action: 'fetch', projectId: PROJECT }, { token: 'tok-admin' })).json.privateKeyJwk).toEqual(JWK);
+  });
+
+  it('秘密の部分(d)がない鍵や、公開鍵のない大会への保存も断る', async () => {
+    const db = createFakeDb({ projects: [{ id: PROJECT, rsa_public_key: null }], project_members: members, project_private_keys: [] }, { users });
+    const call = await loadFunction('project-key', { db });
+    expect((await call({ action: 'store', projectId: PROJECT, privateKeyJwk: JWK }, { token: 'tok-admin' })).status).toBe(409);
+    const db2 = createFakeDb({ projects, project_members: members, project_private_keys: [] }, { users });
+    const call2 = await loadFunction('project-key', { db: db2 });
+    expect((await call2({ action: 'store', projectId: PROJECT, privateKeyJwk: { kty: 'RSA', n: 'x', e: 'AQAB' } }, { token: 'tok-admin' })).status).toBe(409);
+  });
+
+  it('保存済みの鍵が対になっていなければ、鍵を渡さず 409 で知らせる', async () => {
+    const db = createFakeDb({ projects: [{ id: PROJECT, rsa_public_key: { kty: 'RSA', n: 'other-project', e: 'AQAB' } }], project_members: members, project_private_keys: [] }, { users });
+    const call = await loadFunction('project-key', { db });
+    await call({ action: 'store', projectId: PROJECT, privateKeyJwk: OTHER_JWK }, { token: 'tok-admin' });
+    db.tables.projects[0].rsa_public_key = { kty: 'RSA', n: 'x', e: 'AQAB' };
+    const r = await call({ action: 'fetch', projectId: PROJECT }, { token: 'tok-admin' });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe('KEY_MISMATCH');
+    expect(r.json.privateKeyJwk).toBeUndefined();
+    expect(JSON.stringify(r.json)).not.toContain('other-d');
   });
 });
 

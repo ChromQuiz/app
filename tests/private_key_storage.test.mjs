@@ -49,8 +49,20 @@ describe('the project private key never lives in localStorage (V9)', () => {
   it('the key is fetched only when absent (minimises project-key calls)', () => {
     const src = read('js/admin.js');
     const fn = src.slice(src.indexOf('async function ensureProjectPrivateKeyAvailable'));
-    expect(fn).toMatch(/const existing = projectKeyStore\.get\(\)/);
-    expect(fn).toMatch(/if \(existing\)/);              // 既にあれば再取得しない
+    expect(fn).toMatch(/const existingText = projectKeyStore\.get\(\)/);
+    expect(fn).toMatch(/if \(existingText\)/);          // 既にあれば再取得しない
     expect(fn).toMatch(/fetchProjectPrivateKey\(projectId\)/);
+  });
+
+  it('a key left in the tab from another project is neither used nor stored to this project', () => {
+    const src = read('js/admin.js');
+    const fn = src.slice(src.indexOf('async function ensureProjectPrivateKeyAvailable'), src.indexOf('// init() は admin_settings.js'));
+    // 公開鍵と対になっているときだけ保存し、違えば捨ててサーバーから受け取る
+    expect(fn).toMatch(/if \(privateKeyMatchesProject\(existing, publicKeyJwk\)\) \{\s*try \{\s*await CIQSupabaseAPI\.storeProjectPrivateKey/);
+    expect(fn).toMatch(/projectKeyStore\.clear\(\);/);
+    expect(fn).toMatch(/if \(!privateKeyMatchesProject\(privateKeyJwk, publicKeyJwk\)\)/);
+    // 端末に残る「使えない」の印で、鍵を取りに行かなくなることはない
+    expect(src).not.toMatch(/session\.set\('projectKeyFunctionUnavailable'/);
+    expect(src).toMatch(/ensureProjectPrivateKeyAvailable\(project\.rsa_public_key\)/);
   });
 });

@@ -610,7 +610,7 @@
             requiredScorers = project.required_scorers || 3;
             adminProjectName = project.name || projectId;
 
-            window._adminPrivateKeyReadyPromise = ensureProjectPrivateKeyAvailable();
+            window._adminPrivateKeyReadyPromise = ensureProjectPrivateKeyAvailable(project.rsa_public_key);
 
             document.getElementById('question-count').value = totalQuestions;
             document.getElementById('stat-total').textContent = totalQuestions;
@@ -954,31 +954,46 @@
             }
         }
 
-        async function ensureProjectPrivateKeyAvailable() {
-            if (session.get('projectKeyFunctionUnavailable') === 'true') return;
-            const existing = projectKeyStore.get();
-            if (existing) {
-                try {
-                    await CIQSupabaseAPI.storeProjectPrivateKey(projectId, JSON.parse(existing));
-                } catch (e) {
-                    if (e.status === 404) {
-                        session.set('projectKeyFunctionUnavailable', 'true');
-                        return;
+        // タブに残っている鍵が、この大会の公開鍵と対になっているか(別の大会の鍵を使わない・サーバーに保存しない)
+        function privateKeyMatchesProject(privateKeyJwk, publicKeyJwk) {
+            return !!privateKeyJwk && !!publicKeyJwk
+                && privateKeyJwk.kty === 'RSA'
+                && typeof privateKeyJwk.d === 'string' && privateKeyJwk.d !== ''
+                && typeof privateKeyJwk.n === 'string' && privateKeyJwk.n === publicKeyJwk.n
+                && privateKeyJwk.e === publicKeyJwk.e;
+        }
+
+        async function ensureProjectPrivateKeyAvailable(publicKeyJwk) {
+            // 以前の版が端末に残した「鍵の機能が使えない」の印は使わない(残っていると鍵を取りに行かなくなる)
+            try { localStorage.removeItem('projectKeyFunctionUnavailable'); } catch { /* noop */ }
+
+            // ここまでは await の前なので、一覧の描画より先に、別の大会の鍵をタブから外せる
+            const existingText = projectKeyStore.get();
+            if (existingText) {
+                let existing = null;
+                try { existing = JSON.parse(existingText); } catch { existing = null; }
+                if (privateKeyMatchesProject(existing, publicKeyJwk)) {
+                    try {
+                        await CIQSupabaseAPI.storeProjectPrivateKey(projectId, existing);
+                    } catch (e) {
+                        console.warn('大会の鍵の自動保管をスキップ:', e);
                     }
-                    console.warn('プロジェクト鍵の自動保管をスキップ:', e);
+                    return;
                 }
-                return;
+                // 別の大会の鍵(同じブラウザで別の大会を開いたときなど)。使わずに捨てて、サーバーから受け取る
+                projectKeyStore.clear();
             }
 
             try {
                 const privateKeyJwk = await CIQSupabaseAPI.fetchProjectPrivateKey(projectId);
+                if (!privateKeyMatchesProject(privateKeyJwk, publicKeyJwk)) {
+                    throw new Error('サーバーに保存されている鍵が、この大会の鍵と一致しません。');
+                }
                 projectKeyStore.set(JSON.stringify(privateKeyJwk));
             } catch (e) {
-                if (e.status === 404) {
-                    session.set('projectKeyFunctionUnavailable', 'true');
-                    return;
-                }
-                console.warn('プロジェクト鍵の自動取得をスキップ:', e);
+                console.warn('大会の鍵の自動取得をスキップ:', e);
+                // 鍵がないと参加者の氏名・メールを読めないので、理由を知らせる
+                showAdminToast(e?.message || '大会の鍵を取得できませんでした。', 'error');
             }
         }
 

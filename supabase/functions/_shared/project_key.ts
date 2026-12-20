@@ -87,3 +87,27 @@ export async function requireAdminMember(supabase: ReturnType<typeof createServi
   return member;
 }
 
+
+// 秘密鍵が、その大会の公開鍵(projects.rsa_public_key)と対になっているか。
+// 別の大会の鍵を保存したり、渡したりしないために、保存のときも取り出しのときも確かめる。
+export function privateKeyMatchesPublic(privateKeyJwk: unknown, publicKeyJwk: unknown) {
+  if (!privateKeyJwk || typeof privateKeyJwk !== 'object') return false;
+  if (!publicKeyJwk || typeof publicKeyJwk !== 'object') return false;
+  const priv = privateKeyJwk as Record<string, unknown>;
+  const pub = publicKeyJwk as Record<string, unknown>;
+  return priv.kty === 'RSA'
+    && typeof priv.d === 'string' && priv.d.length > 0
+    && typeof priv.n === 'string' && priv.n.length > 0
+    && priv.n === pub.n
+    && typeof priv.e === 'string' && priv.e === pub.e;
+}
+
+export async function loadProjectPublicKey(supabase: ReturnType<typeof createServiceClient>, projectId: string) {
+  const { data, error } = await supabase
+    .from('projects')
+    .select('rsa_public_key')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data?.rsa_public_key ?? null) as Record<string, unknown> | null;
+}
