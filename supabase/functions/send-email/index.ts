@@ -300,43 +300,36 @@ function waitlistPromoted(data: Record<string, unknown>): EmailTemplate {
   });
 }
 
-// 氏名・カナの入れ直しのお願い(大会の鍵を作り直した大会)。氏名が読めないので、宛名は置かない。
+// 氏名・フリガナの入れ直しのお願い(大会の鍵を作り直した大会)。氏名が読めないので、宛名は置かない。
+// 受付番号は件名だけに入れる(本文は、お詫びとお願いと期限に絞る)。
 function nameReentryRequest(data: Record<string, unknown>): EmailTemplate {
   const name = projectName(data);
   const entryNumber = String(data.entryNumber || '');
   const deadline = String(data.deadline || '');
   const myUrl = String(data.myUrl || '');
-  const paragraphs = [
-    `${name} にエントリーいただき、ありがとうございます。`,
-    'システムの不具合により、エントリーの際に入力いただいた氏名とフリガナを、運営が確認できなくなりました。ご迷惑をおかけし、申し訳ありません。',
-    'お手数ですが、マイエントリーにログインし、画面のいちばん上に出る欄から、氏名とフリガナをもう一度入力してください。',
-  ];
+  const apology = 'システムの不具合により、エントリーの際にご入力いただいた氏名とフリガナのデータが失われました。ご迷惑をおかけし、誠に申し訳ありません。';
+  const request = `お手数ですが、${deadline ? `${deadline}までに、` : ''}マイエントリーから氏名とフリガナを改めてご入力ください。ログインすると入力欄が表示されます。`;
   const notes = [
-    '・エントリーは有効なままです。受付番号、受付用二次元コード、エントリーネームなどの内容は変わりません。',
+    '・エントリーは引き続き有効です。受付番号、受付用二次元コード、エントリーネーム、所属、学年は変わりません。',
     '・氏名とフリガナは公開されません。',
-    '・今回の不具合で、個人情報が外部に漏れたことはありません。',
+    '・個人情報が外部に漏れたものではありません。',
   ];
-  const rows: Array<[string, string]> = [['受付番号', entryNumber]];
-  if (deadline) rows.push(['入力の期限', deadline]);
   return {
-    subject: `【${name}】氏名の再入力のお願い（No.${entryNumber}）`,
+    subject: `【${name}】氏名とフリガナの再入力のお願い（No.${entryNumber}）`,
     html: mailShell(name, `
-      ${paragraphs.map((text) => mailText(text)).join('')}
-      ${mailRows(rows)}
+      ${mailText(apology)}
+      ${mailText(request, myUrl ? 'margin-bottom:20px;' : '')}
       ${mailButtons('マイエントリー', myUrl)}
       ${notes.map((text) => mailNote(text).replace('margin:0 0 20px', 'margin:0 0 6px')).join('')}
       ${mailText(`${name} 実行委員会`, 'margin:18px 0 0;')}
     `),
     text: [
-      paragraphs.join('\n\n'),
-      [
-        `受付番号：${entryNumber}`,
-        deadline ? `入力の期限：${deadline}` : '',
-        myUrl ? `マイエントリー：${myUrl}` : '',
-      ].filter(Boolean).join('\n'),
+      apology,
+      request,
+      myUrl ? `マイエントリー：${myUrl}` : '',
       notes.join('\n'),
       `${name} 実行委員会`,
-    ].join('\n\n'),
+    ].filter(Boolean).join('\n\n'),
   };
 }
 

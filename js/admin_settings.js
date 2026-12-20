@@ -2043,7 +2043,7 @@
                 const preview = await CIQSupabaseAPI.sendNameReentryRequests(projectId, { dryRun: true });
                 const pending = Number(preview?.pending) || 0;
                 if (!pending) { show('送る人はいません。', 'info'); return; }
-                if (!(await showConfirm(`まだ氏名を入れ直していない${pending}人に、お願いのメールを送ります。よろしいですか？`, '送る'))) return;
+                if (!(await showConfirm(`まだ氏名とフリガナを入れ直していない${pending}人に、お願いのメールを送ります。よろしいですか？`, '送る'))) return;
                 if (btn) btn.disabled = true;
                 let sent = 0;
                 let failed = 0;
