@@ -5203,6 +5203,16 @@ body.page-question .answer-badge {
     white-space: nowrap;
   }
 
+  /* 「危険な操作」は3つあり横に収まらないので、縦に1つずつ並べる */
+  .danger-zone .phase-actions {
+    flex-direction: column;
+  }
+
+  .danger-zone .phase-actions > .btn {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   /* 正答数のしきい値：見出し「正答数」の下に、「− 5 ＋ 人以下をハイライト」を1行で置く
      （入力欄の上に見出しを置く、ほかのフォームと同じ並び） */
   .analytics-threshold-row {
