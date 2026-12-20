@@ -620,6 +620,34 @@ const CIQSupabaseAPI = {
         return data;
     },
 
+    // 運営: 行ごとの鍵の番号と、氏名・カナの入れ直しが要るか(所有者・管理者だけ)
+    async listEntryPiiStates(projectId) {
+        const { data, error } = await this.client()
+            .rpc('list_entry_pii_states', { p_project_id: projectId });
+        if (error) throw error;
+        return data || [];
+    },
+
+    // 運営: サーバーの送信記録(メッセージIDとエントリーの結びつき)。宛先は持っていない
+    async listEmailEventsForAdmin(projectId) {
+        const { data, error } = await this.client()
+            .from('email_events')
+            .select('provider_message_id, entry_id, template, created_at')
+            .eq('project_id', projectId)
+            .not('entry_id', 'is', null)
+            .order('created_at', { ascending: true })
+            .range(0, 9999);
+        if (error) throw error;
+        return data || [];
+    },
+
+    // 運営: 送信記録から拾ったメールアドレスを、照合してから暗号化した値で戻す
+    async restoreEntryEmails(projectId, publicKeyN, items) {
+        const data = await this.invokeAuthedFunction('restore-entry-emails', { projectId, publicKeyN, items });
+        if (!data?.ok) throw new Error(data?.error || 'メールアドレスを戻せませんでした。');
+        return data;
+    },
+
     async rotateProjectKey(projectId, publicKeyJwk, privateKeyJwk) {
         const data = await this.invokeAuthedFunction('project-key', {
             action: 'rotate',

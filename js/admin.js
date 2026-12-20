@@ -133,6 +133,12 @@
                     document.getElementById(el.dataset.fileTrigger)?.click();
                 });
             });
+            document.getElementById('email-restore-file')?.addEventListener('change', (event) => {
+                const file = event.target.files?.[0];
+                const fileName = document.getElementById('email-restore-file-name');
+                if (fileName) fileName.textContent = file?.name || '';
+                if (file) restoreEmailsFromFile(file).finally(() => { event.target.value = ''; });
+            });
             document.getElementById('csv-file')?.addEventListener('change', (event) => {
                 const fileName = document.getElementById('csv-file-name');
                 const name = event.target.files?.[0]?.name || '';
@@ -539,6 +545,7 @@
         let modelAnswers = [];
         let adminEntriesCount = 0;
         let adminProjectName = '';
+        let adminProjectPublicKey = null;
         let requiredScorers = 3;
         let modelAnswersLoaded = false;
 
@@ -611,7 +618,9 @@
             requiredScorers = project.required_scorers || 3;
             adminProjectName = project.name || projectId;
 
+            adminProjectPublicKey = project.rsa_public_key || null;
             window._adminPrivateKeyReadyPromise = ensureProjectPrivateKeyAvailable(project.rsa_public_key);
+            window._adminPrivateKeyReadyPromise.then(() => refreshEmailRestoreSection()).catch(() => {});
 
             document.getElementById('question-count').value = totalQuestions;
             document.getElementById('stat-total').textContent = totalQuestions;
@@ -1005,6 +1014,81 @@
             }
         }
 
+        // ---------- メールアドレスの復元(大会の鍵を作り直す前の行) ----------
+        // 古い鍵のまま・キャンセル済みでない行の数。鍵がこのタブにあるときだけ案内を出す。
+        async function refreshEmailRestoreSection() {
+            const section = document.getElementById('email-restore');
+            if (!section) return;
+            if (!projectKeyStore.get()) { section.hidden = true; return; }
+            try {
+                const [states, entries] = await Promise.all([
+                    CIQSupabaseAPI.listEntryPiiStates(projectId),
+                    CIQSupabaseAPI.listEntriesForAdmin(projectId),
+                ]);
+                const statusById = new Map(entries.map(e => [e.id, e.status]));
+                const oldRows = states.filter(st => (st.pii_key_version ?? 0) < st.project_pii_key_version
+                    && statusById.get(st.entry_id) && statusById.get(st.entry_id) !== 'canceled');
+                section.hidden = oldRows.length === 0;
+                const count = document.getElementById('email-restore-count');
+                if (count) count.textContent = `まだ戻していない参加者は${oldRows.length}人です。キャンセル済みの人は数えていません。`;
+            } catch (e) {
+                console.warn('メールアドレスの復元の案内をスキップ:', e);
+                section.hidden = true;
+            }
+        }
+
+        async function restoreEmailsFromFile(file) {
+            const msg = document.getElementById('email-restore-msg');
+            const show = (text, type) => setPageMessage(msg, text, type);
+            if (file.size > 20 * 1024 * 1024) { show('ファイルが大きすぎます。20 MB 以下のファイルにしてください。', 'error'); return; }
+            if (!adminProjectPublicKey?.n) { show('大会の鍵を読み込めませんでした。ページを再読み込みしてください。', 'error'); return; }
+            try {
+                show('送信記録を読み込んでいます…', 'info');
+                const logRows = CIQEmailRestore.parseDelimited(await file.text());
+                if (!logRows.length || !('email' in logRows[0]) || !('mid' in logRows[0])) {
+                    show('送信記録のファイルではないようです。Brevo の Logs から Download したファイルを選んでください。email と mid の列が要ります。', 'error');
+                    return;
+                }
+                const [events, states, entries] = await Promise.all([
+                    CIQSupabaseAPI.listEmailEventsForAdmin(projectId),
+                    CIQSupabaseAPI.listEntryPiiStates(projectId),
+                    CIQSupabaseAPI.listEntriesForAdmin(projectId),
+                ]);
+                const entryById = new Map(entries.map(e => [e.id, e]));
+                const targets = states.filter(st => (st.pii_key_version ?? 0) < st.project_pii_key_version
+                    && entryById.get(st.entry_id) && entryById.get(st.entry_id).status !== 'canceled');
+                const candidates = CIQEmailRestore.buildRestoreCandidates(logRows, events);
+                const items = [];
+                for (const st of targets) {
+                    const found = candidates.get(st.entry_id);
+                    if (!found) continue;
+                    const pii = CIQEmailRestore.buildRestoredPii(entryById.get(st.entry_id), found.email);
+                    items.push({ entryId: st.entry_id, email: found.email, encryptedPii: await AppCrypto.encryptRSA(JSON.stringify(pii), adminProjectPublicKey) });
+                }
+                if (!items.length) {
+                    show(`このファイルには、戻せるメールアドレスがありませんでした。まだ戻していない参加者は${targets.length}人です。期間がエントリーの期間を含んでいるか確かめてください。`, 'error');
+                    return;
+                }
+                show(`${items.length}人分を照合して保存しています…`, 'info');
+                const counts = { restored: 0, mismatch: 0, skipped: 0, invalid: 0 };
+                for (let i = 0; i < items.length; i += 100) {
+                    const res = await CIQSupabaseAPI.restoreEntryEmails(projectId, adminProjectPublicKey.n, items.slice(i, i + 100));
+                    for (const key of Object.keys(counts)) counts[key] += res.counts?.[key] || 0;
+                }
+                items.length = 0;
+                const missing = targets.length - counts.restored - counts.mismatch - counts.skipped - counts.invalid;
+                const parts = [`${counts.restored}人のメールアドレスを戻しました。`];
+                if (counts.mismatch) parts.push(`${counts.mismatch}人は、ログインに使うアドレスと一致しなかったので戻していません。`);
+                if (missing > 0) parts.push(`${missing}人は、このファイルに送信記録がありませんでした。`);
+                if (counts.skipped || counts.invalid) parts.push(`${counts.skipped + counts.invalid}人は、キャンセル済み・すでに戻した・形式の誤りなどで、戻せませんでした。`);
+                show(parts.join(''), counts.restored ? 'success' : 'error');
+                if (typeof loadAdminEntries === 'function') loadAdminEntries();
+                refreshEmailRestoreSection();
+            } catch (e) {
+                show(describeError(e, 'メールアドレスを戻せませんでした。'), 'error');
+            }
+        }
+
         // 大会の鍵を作り直す(所有者だけ。サーバーは、保存済みの鍵が読めない状態のときだけ受け付ける)。
         // 新しい鍵の組はこのブラウザで作り、秘密鍵はサーバーに包んで保存する。
         async function rotateProjectKey() {
@@ -1023,6 +1107,8 @@
                 projectKeyStore.set(JSON.stringify(privateKeyJwk));
                 document.getElementById('project-key-repair').hidden = true;
                 showAdminToast('大会の鍵を作り直しました。', 'success');
+                adminProjectPublicKey = publicKeyJwk;
+                refreshEmailRestoreSection();
                 if (typeof loadAdminEntries === 'function') loadAdminEntries();
             } catch (e) {
                 showAdminToast(describeError(e, '大会の鍵を作り直せませんでした。'), 'error');
