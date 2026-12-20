@@ -267,7 +267,9 @@
                         <h2>大会の鍵を作り直す</h2>
                         <p class="hint">サーバーに保存されている大会の鍵が、この大会の鍵と一致しません。このままでは、参加者の氏名・カナ・メールを読めず、これから届くエントリーも読めません。</p>
                         <p class="hint">作り直すと、これから届くエントリーと、入れ直してもらった分は読めるようになります。今ある分は、作り直しても読めないままです。作り直せるのは、大会の所有者だけです。</p>
-                        <button type="button" class="btn danger" data-action="rotate-project-key">大会の鍵を作り直す</button>
+                        <div class="phase-actions">
+                            <button type="button" class="btn danger" data-action="rotate-project-key">大会の鍵を作り直す</button>
+                        </div>
                     </div>
 
                     <div class="phase-block is-wide" id="email-restore" hidden>
@@ -288,14 +290,18 @@
                         <h2>繰り上げ通知の送り直し</h2>
                         <p class="hint">キャンセル待ちから繰り上がったのに、お知らせのメールを送れなかった人がいます。送り直すと、サーバーが宛先を確かめて送ります。</p>
                         <p class="hint" id="promotion-retry-list"></p>
-                        <button type="button" class="btn" data-action="retry-promotion-notices">繰り上げ通知を送り直す</button>
+                        <div class="phase-actions">
+                            <button type="button" class="btn" data-action="retry-promotion-notices">繰り上げ通知を送り直す</button>
+                        </div>
                     </div>
 
                     <div class="phase-block is-wide" id="name-reentry-mail" hidden>
                         <h2>氏名とフリガナの再入力のお願いのメール</h2>
                         <p class="hint">まだ氏名とフリガナを入れ直していない人に、お願いのメールを送ります。宛先はサーバーが確かめて送ります。一度送った人には、二度送りません。</p>
                         <p class="hint" id="name-reentry-mail-count"></p>
-                        <button type="button" class="btn" data-action="send-name-reentry-requests">お願いのメールを送る</button>
+                        <div class="phase-actions">
+                            <button type="button" class="btn" data-action="send-name-reentry-requests">お願いのメールを送る</button>
+                        </div>
                         <div class="page-msg" id="name-reentry-mail-msg" role="status" aria-live="polite"></div>
                     </div>
 
