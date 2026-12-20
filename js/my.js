@@ -500,10 +500,12 @@ function renderNameReentrySection() {
     const parsed = state.deadline ? new Date(state.deadline) : null;
     // 期限が過ぎたあとは、期限を書かない(入れ直しが要る人は、期限のあとも入れられる)
     const deadline = parsed && !Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() ? parsed : null;
-    const until = deadline ? `${formatDateTimeJa(deadline)}までに` : '';
+    // 期限は「その時刻になったら締め切り」なので、画面には1分前を出す(0:00 なら前の日の 23:59)
+    const shown = deadline ? formatDateTimeJa(new Date(deadline.getTime() - 60 * 1000)) : '';
+    const until = deadline ? `${shown}までに` : '';
     el('name-reentry-lead').textContent = state.required
-        ? `運営の不具合により、エントリーのときに入力いただいた氏名とフリガナを確認できなくなりました。お手数ですが、${until}もう一度入力してください。氏名は公開されません。`
-        : `氏名とフリガナは入力済みです。${deadline ? `${formatDateTimeJa(deadline)}まで、` : ''}書き直すことができます。`;
+        ? `システムの不具合により、エントリーのときに入力いただいた氏名とフリガナを確認できなくなりました。お手数ですが、${until}もう一度入力してください。氏名とフリガナは公開されません。`
+        : `氏名とフリガナは入力済みです。${deadline ? `${shown}まで、` : ''}書き直すことができます。氏名とフリガナは公開されません。`;
     el('name-reentry-btn').textContent = state.required ? '氏名を保存する' : '書き直す';
     setMsg('name-reentry-msg', '', '');
 }

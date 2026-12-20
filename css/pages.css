@@ -400,10 +400,11 @@ body.page-question .header-center {
   padding: 0 var(--sp-4) var(--sp-3);
 }
 
-/* 氏名とフリガナは、狭い画面でも横に並べる(共通の縦積みを、この2つのフォームだけ戻す) */
+/* 氏名とフリガナは、狭い画面でも横に並べる(共通の縦積みを、エントリー・編集・氏名の再入力のフォームだけ戻す) */
 @media (max-width: 480px) {
   #entry-form .form-row,
-  #edit-card .form-row {
+  #edit-card .form-row,
+  #name-reentry-form .form-row {
     flex-direction: row;
     gap: var(--sp-2);
   }
