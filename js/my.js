@@ -479,8 +479,85 @@ function applyHubData(data) {
     }
     el('cancel-section').hidden = !myCapabilities.cancellable;
     renderReentrySection();
+    renderNameReentrySection();
 
     hideEl(el('edit-section'));
+}
+
+// ---------- 氏名・カナの入れ直し ----------
+// 大会の鍵を作り直した大会で、氏名・カナを確認できなくなった人に、入れ直してもらう。
+// 欄を出すのは、まだ入れ直していない人だけ(期限のあとも入れられる)。入れ直した人は、エントリー内容の編集で書き直せる。
+
+function renderNameReentrySection() {
+    const section = el('name-reentry-section');
+    if (!section) return;
+    const state = myCapabilities.nameReentry || {};
+    // 出すのは、まだ入れ直していない人だけ。入れ直した人の書き直しは、エントリー内容の編集で行う
+    if (!state.required) {
+        section.hidden = true;
+        return;
+    }
+    section.hidden = false;
+    const parsed = state.deadline ? new Date(state.deadline) : null;
+    // 期限が過ぎたあとは、期限を書かない(入れ直しが要る人は、期限のあとも入れられる)
+    const deadline = parsed && !Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() ? parsed : null;
+    // 期限は「その時刻になったら締め切り」なので、画面には1分前を出す(0:00 なら前の日の 23:59)
+    const until = deadline ? `${formatDateTimeJa(new Date(deadline.getTime() - 60 * 1000))}までに` : '';
+    el('name-reentry-lead').textContent = `システムの不具合により、エントリーの際に入力いただいた氏名とフリガナを確認できなくなりました。お手数ですが、${until}もう一度入力してください。氏名とフリガナは公開されません。`;
+    setMsg('name-reentry-msg', '', '');
+}
+
+async function saveNameReentry(event) {
+    event?.preventDefault();
+    const form = el('name-reentry-form');
+    if (!form.reportValidity()) return;
+
+    const familyName = el('n-family-name').value.trim();
+    const firstName = el('n-first-name').value.trim();
+    const familyNameKana = el('n-family-kana').value.trim();
+    const firstNameKana = el('n-first-kana').value.trim();
+    if (!/^[ァ-ヴー]+$/.test(familyNameKana) || !/^[ァ-ヴー]+$/.test(firstNameKana)) {
+        setMsg('name-reentry-msg', 'カナは全角カタカナで入力してください。', 'error');
+        return;
+    }
+
+    const btn = el('name-reentry-btn');
+    const label = btn.textContent;
+    setBusy(btn, true, '保存中…');
+    setMsg('name-reentry-msg', '保存しています…', '');
+    try {
+        // 大会の鍵は作り直されていることがあるので、保存の直前に今の公開鍵を読み直す
+        const settings = await CIQSupabaseAPI.getPublicSettings(projectId);
+        if (settings?.publicKey) {
+            projectSettings = settings;
+            publicKeyJwk = settings.publicKey;
+        }
+        if (!publicKeyJwk?.n) throw new Error('セキュリティキーが取得できません');
+        const piiData = {
+            email: mySession.email,
+            familyName, firstName, familyNameKana, firstNameKana,
+            affiliation: myEntryData.affiliation || '',
+            grade: myEntryData.grade || '',
+            entryName: myEntryData.entryName || '',
+            isChubu: myEntryData.isChubu === true,
+            message: myEntryData.message || '',
+            inquiry: myEntryData.inquiry || '',
+        };
+        const encryptedPII = await AppCrypto.encryptRSA(JSON.stringify(piiData), publicKeyJwk);
+        await CIQSupabaseAPI.reenterEntryNames({
+            ...getParticipantActionPayload(),
+            email: mySession.email,
+            publicKeyN: publicKeyJwk.n,
+            encryptedPii: encryptedPII,
+        });
+        for (const id of ['n-family-name', 'n-first-name', 'n-family-kana', 'n-first-kana']) el(id).value = '';
+        showToast('氏名を保存しました。ご協力ありがとうございました。', 'success');
+        await loadHub();
+    } catch (err) {
+        setMsg('name-reentry-msg', describeError(err, '保存できませんでした。時間をおいてもう一度お試しください。'), 'error');
+    } finally {
+        setBusy(btn, false, label);
+    }
 }
 
 function renderReentrySection() {
@@ -651,6 +728,7 @@ async function saveEdit(event) {
 
         const result = await CIQSupabaseAPI.editEntry({
             ...getParticipantActionPayload(),
+            publicKeyN: publicKeyJwk.n,
             encryptedPii: encryptedPII,
             publicProfile: {
                 entryName, affiliation, grade, message, inquiry, isChubu,
@@ -847,6 +925,8 @@ function setupEvents() {
     el('open-edit-btn')?.addEventListener('click', openEdit);
     el('close-edit-btn')?.addEventListener('click', () => hideEl(el('edit-section')));
     el('edit-card')?.addEventListener('submit', saveEdit);
+    el('name-reentry-form')?.addEventListener('submit', saveNameReentry);
+
     el('late-btn')?.addEventListener('click', markLate);
     el('cancel-btn')?.addEventListener('click', cancelEntry);
     el('view-result-btn')?.addEventListener('click', viewResult);

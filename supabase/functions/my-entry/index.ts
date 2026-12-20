@@ -20,6 +20,7 @@ import { clientIp } from '../_shared/rate_limit.ts';
 import { makeQrSvg } from '../_shared/qr.ts';
 import { ensureCheckinCode } from '../_shared/qr_token.ts';
 import { isEntryWindowOpen, isWithinPeriod } from '../_shared/entry_window.ts';
+import { nameReentryState } from '../_shared/name_reentry.ts';
 
 const ENTRY_COLUMNS = [
   'id',
@@ -33,6 +34,9 @@ const ENTRY_COLUMNS = [
   'inquiry',
   'is_chubu',
   'created_at',
+  'pii_key_version',
+  'pii_names_missing',
+  'pii_reentered_at',
 ].join(', ');
 
 Deno.serve(withCors(async (req) => {
@@ -50,7 +54,7 @@ Deno.serve(withCors(async (req) => {
 
     const { data: project, error: projectError } = await supabase
       .from('projects')
-      .select('name, entry_open, period_start, period_end, disclosure_enabled, disclosure_period_start, disclosure_period_end')
+      .select('name, entry_open, period_start, period_end, disclosure_enabled, disclosure_period_start, disclosure_period_end, pii_key_version, waitlist_promotion_period_end')
       .eq('id', projectId)
       .single();
     if (projectError || !project) return jsonResponse({ error: '大会が見つかりません。URLを確認してください。' }, 404);
@@ -82,6 +86,9 @@ Deno.serve(withCors(async (req) => {
     const checkinCode = status === 'canceled' ? null : await ensureCheckinCode(supabase, entryId);
     const qrSvg = checkinCode ? await makeQrSvg(checkinCode) : '';
 
+    // 氏名・カナの入れ直し(大会の鍵を作り直した大会で、古い鍵のまま・氏名が空の人)。受付済みでも入れられる
+    const nameReentry = nameReentryState(entry, project);
+
     const { token, expiresAt } = await issueParticipantToken({ projectId, entryId, emailHash });
 
     return jsonResponse({
@@ -90,7 +97,7 @@ Deno.serve(withCors(async (req) => {
       tokenExpiresAt: expiresAt,
       projectName: project.name || projectId,
       qrSvg,
-      capabilities: { editable, canMarkLate, cancellable, disclosureOpen },
+      capabilities: { editable, canMarkLate, cancellable, disclosureOpen, nameReentry },
       entry: {
         id: entryId,
         entryNumber: entry.entry_number,

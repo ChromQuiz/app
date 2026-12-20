@@ -1430,4 +1430,11 @@ Notes   : 新しい表を匿名に見せるときは、その migration で明�
 - 作り直し: `project-key` の `rotate`（所有者だけ。保存済みの鍵が読めない状態のときだけ）→ `rotate_project_key`（migration `202612200001`）。`projects.pii_key_version` を繰り上げ、`entries.pii_key_version` は `encrypted_pii` を書いたときにトリガーが入れる。番号が大会と違う行は、古い鍵のまま（入れ直し待ち）。
 - メールアドレスの復元: 管理画面の「メールアドレスの復元」で、Brevo の Logs から書き出したファイル（列: st_text, ts, sub, frm, email, tag, mid, link）を読み込む。ファイルはブラウザの中だけで読み、`mid` をサーバーの送信記録（`email_events.provider_message_id`）と突き合わせてエントリーに結びつける。`restore-entry-emails` が、アドレスがその行の `email_hash_v2` と一致するか・ブラウザが今の公開鍵で暗号化したかを確かめてから、`restore_entry_email`（migration `202612200002`）で保存する。戻した行は氏名・カナが空なので `entries.pii_names_missing = true`（参加者が書き直すと false に戻る）。キャンセル済みの行は戻さない。
 - 繰り上げ通知の送り直し: 管理画面に、送れなかった人（`waitlist_promotion_notice = 'failed'`、今もエントリー済み・遅刻）がいるときだけ「繰り上げ通知の送り直し」を出す。`retry_promotion_notices`（migration `202612210001`、所有者・管理者だけ）で「送信待ち」に戻し、send-email の `process_promotions` が宛先をサーバーで復号して送る。
-- 残り: 氏名の入れ直し（マイエントリー）、お知らせのメール。
+- 氏名の入れ直し（migration `202612210002_entry_name_reentry.sql`、Edge Function `reenter-entry-names`）:
+  - 入れ直しが要る人（古い鍵のまま・氏名が空、キャンセル済みは除く）がマイエントリーにログインすると、いちばん上に「氏名の再入力のお願い」の欄が出る。入力は姓・名・セイ・メイだけ。メールアドレスはログインに使ったもの、公開項目は今の値を入れて、今の公開鍵で暗号化する。
+  - サーバーは、本人のトークン・今の公開鍵の n・暗号の中のメールアドレスがログインのもの（email_hash_v2）と同じことを確かめてから、`reenter_entry_names`（service_role だけ）で保存する。
+  - 期限は、キャンセル待ちの繰り上げを止める日時（`waitlist_promotion_period_end`）。入れ直しが要る人は期限のあとも入れられる。受付済みでも入れられる。欄を出すのは、まだ入れ直していない人だけ（入れ直した人の書き直しは、エントリー内容の編集で行う。サーバーは、入れ直した人の書き直しも期限まで受け付ける）。
+  - `entries.pii_reentered_at` は、入れ直しが要る行を氏名入りで書き直したときに、トリガーが入れる（ブラウザから直接は書けない）。
+  - 管理画面の参加者一覧に「再入力」の列（再入力待ち・再入力済みのバッジ）と、済んだ人・まだの人の数を出す。
+- 作り直す前に開いた画面が古い公開鍵で暗号化するのを防ぐため、create-entry・edit-entry・reenter-entry-names は、ブラウザが送る公開鍵の n が大会の今の公開鍵と同じことを確かめる（違えば 409 `STALE_PUBLIC_KEY`、再読み込みの案内）。
+- 残り: お知らせのメール。

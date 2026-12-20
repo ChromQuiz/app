@@ -400,10 +400,11 @@ body.page-question .header-center {
   padding: 0 var(--sp-4) var(--sp-3);
 }
 
-/* 氏名とフリガナは、狭い画面でも横に並べる(共通の縦積みを、この2つのフォームだけ戻す) */
+/* 氏名とフリガナは、狭い画面でも横に並べる(共通の縦積みを、エントリー・編集・氏名の再入力のフォームだけ戻す) */
 @media (max-width: 480px) {
   #entry-form .form-row,
-  #edit-card .form-row {
+  #edit-card .form-row,
+  #name-reentry-form .form-row {
     flex-direction: row;
     gap: var(--sp-2);
   }
@@ -4429,7 +4430,7 @@ body.page-admin .saved-answers-section #entry-list .entry-num-badge {
 /* 参加者一覧: 9列を細い幅に押し込むと文字が1つずつ折り返されるので、幅を確保して横にスクロールさせる。
    スマホだけでなく、狭いウィンドウ(タブレット幅・半分に並べたウィンドウ)でも同じ。 */
 #tab-entries .table-container table {
-  min-width: 900px;
+  min-width: 980px;
 }
 
 #tab-entries .table-container th,
@@ -4438,7 +4439,7 @@ body.page-admin .saved-answers-section #entry-list .entry-num-badge {
 }
 
 /* 運営への連絡は長くなりうるので、折り返す */
-#tab-entries .table-container td:nth-child(7) {
+#tab-entries .table-container td:nth-child(8) {
   white-space: normal;
   min-width: 14em;
 }
