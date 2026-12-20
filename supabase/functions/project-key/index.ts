@@ -1,6 +1,16 @@
 import { handleOptions, jsonResponse, serverErrorResponse, withCors } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
-import { getBearerToken, requireAdminMember, unwrapPrivateKey, wrapPrivateKey } from '../_shared/project_key.ts';
+import {
+  getBearerToken,
+  loadProjectPublicKey,
+  privateKeyMatchesPublic,
+  requireAdminMember,
+  unwrapPrivateKey,
+  wrapPrivateKey,
+} from '../_shared/project_key.ts';
+
+// 保存されている鍵が、この大会の公開鍵と対になっていないとき(別の大会の鍵で上書きされたときなど)の案内
+const MISMATCH_ERROR = 'サーバーに保存されている鍵が、この大会の鍵と一致しません。正しい鍵が残っている運営の画面で、管理画面を開き直すと直ります。';
 
 Deno.serve(withCors(async (req) => {
   const options = handleOptions(req);
@@ -20,6 +30,11 @@ Deno.serve(withCors(async (req) => {
     if (action === 'store') {
       if (!body.privateKeyJwk || typeof body.privateKeyJwk !== 'object') {
         return jsonResponse({ error: '保存する鍵の情報が不足しています。ページを再読み込みして、もう一度お試しください。' }, 400);
+      }
+      // 別の大会の鍵で上書きしないよう、この大会の公開鍵と対になっている鍵だけを保存する
+      const publicKeyJwk = await loadProjectPublicKey(supabase, projectId);
+      if (!privateKeyMatchesPublic(body.privateKeyJwk, publicKeyJwk)) {
+        return jsonResponse({ error: 'この大会の鍵ではないため、保存しませんでした。', code: 'KEY_MISMATCH' }, 409);
       }
       const encryptedPrivateKey = await wrapPrivateKey(body.privateKeyJwk);
       const { error } = await supabase
@@ -44,6 +59,10 @@ Deno.serve(withCors(async (req) => {
         return jsonResponse({ error: 'この大会の鍵は保存されていません。' }, 404);
       }
       const privateKeyJwk = await unwrapPrivateKey(data.encrypted_private_key);
+      const publicKeyJwk = await loadProjectPublicKey(supabase, projectId);
+      if (!privateKeyMatchesPublic(privateKeyJwk, publicKeyJwk)) {
+        return jsonResponse({ error: MISMATCH_ERROR, code: 'KEY_MISMATCH' }, 409);
+      }
       return jsonResponse({ ok: true, privateKeyJwk });
     }
 
