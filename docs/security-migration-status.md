@@ -1422,3 +1422,10 @@ Rollback: `grant select, insert, update, delete on all tables in schema public t
 Notes   : 新しい表を匿名に見せるときは、その migration で明示的に grant する（自動では付かない）。
           authenticated も多くの表に書き込み権限を持つ（RLS で行を制限）。最小化するなら別の作業で、画面が直接書く表を洗い出してから行う。
 ```
+
+## 大会の鍵の取り違えと作り直し（2026-12-20）
+
+- 起きたこと: 管理画面は、タブ（sessionStorage）に残っている秘密鍵を、確かめずに「今開いた大会の鍵」として `project-key` に保存し直していた。同じブラウザで別の大会（テスト用の CIQ the 999th）を作ったあと、CIQ the 13th の保存済みの鍵が 999th の鍵で上書きされ（2026-12-19 10:21〜16:40 JST の間。繰り上げ通知の送信成否から特定）、13th の元の鍵は失われた。13th の氏名・カナ・メール（`encrypted_pii`）は読めない。公開項目（エントリーネーム・所属・学年・意気込み・運営への連絡）は平文の列にあり、影響なし。漏洩はない（読めなくなっただけ）。
+- 再発防止: `project-key` は、`projects.rsa_public_key` と対になっていない鍵を保存も受け渡しもしない（409 `KEY_MISMATCH`）。管理画面は、対になっていないタブの鍵を使わず捨てる。端末に残る `projectKeyFunctionUnavailable` の印は使わない。
+- 作り直し: `project-key` の `rotate`（所有者だけ。保存済みの鍵が読めない状態のときだけ）→ `rotate_project_key`（migration `202612200001`）。`projects.pii_key_version` を繰り上げ、`entries.pii_key_version` は `encrypted_pii` を書いたときにトリガーが入れる。番号が大会と違う行は、古い鍵のまま（入れ直し待ち）。
+- 残り: メールアドレスの復元（Brevo の送信記録を管理画面で読み込む）、繰り上げ通知の送り直し、氏名の入れ直し（マイエントリー）、お知らせのメール。

@@ -180,6 +180,7 @@
                 'clear-answers': clearAnswersAndScoring,
                 'reset-project': resetProject,
                 'delete-project': deleteProject,
+                'rotate-project-key': rotateProjectKey,
                 'delete-project-icon': deleteProjectIcon,
             };
             document.querySelectorAll('[data-action]').forEach((el) => {
@@ -987,13 +988,46 @@
             try {
                 const privateKeyJwk = await CIQSupabaseAPI.fetchProjectPrivateKey(projectId);
                 if (!privateKeyMatchesProject(privateKeyJwk, publicKeyJwk)) {
-                    throw new Error('サーバーに保存されている鍵が、この大会の鍵と一致しません。');
+                    const mismatch = new Error('サーバーに保存されている鍵が、この大会の鍵と一致しません。');
+                    mismatch.code = 'KEY_MISMATCH';
+                    throw mismatch;
                 }
                 projectKeyStore.set(JSON.stringify(privateKeyJwk));
             } catch (e) {
                 console.warn('大会の鍵の自動取得をスキップ:', e);
                 // 鍵がないと参加者の氏名・メールを読めないので、理由を知らせる
                 showAdminToast(e?.message || '大会の鍵を取得できませんでした。', 'error');
+                // 鍵が一致しない・保存されていないときは、作り直しの案内を出す(作り直せるかはサーバーが改めて確かめる)
+                if (e?.code === 'KEY_MISMATCH' || e?.status === 404) {
+                    const repair = document.getElementById('project-key-repair');
+                    if (repair) repair.hidden = false;
+                }
+            }
+        }
+
+        // 大会の鍵を作り直す(所有者だけ。サーバーは、保存済みの鍵が読めない状態のときだけ受け付ける)。
+        // 新しい鍵の組はこのブラウザで作り、秘密鍵はサーバーに包んで保存する。
+        async function rotateProjectKey() {
+            if (!(await showConfirm(
+                '大会の鍵を作り直しますか？\n\n' +
+                'これから届くエントリーと、参加者に入れ直してもらった分は、新しい鍵で読めるようになります。\n' +
+                '今ある個人情報(氏名・カナ・メール)は、作り直しても読めないままです。\n' +
+                '作り直すと、元に戻せません。',
+                '作り直す'
+            ))) return;
+            const btn = document.querySelector('[data-action="rotate-project-key"]');
+            if (btn) btn.disabled = true;
+            try {
+                const { publicKeyJwk, privateKeyJwk } = await AppCrypto.generateRSAKeyPair();
+                await CIQSupabaseAPI.rotateProjectKey(projectId, publicKeyJwk, privateKeyJwk);
+                projectKeyStore.set(JSON.stringify(privateKeyJwk));
+                document.getElementById('project-key-repair').hidden = true;
+                showAdminToast('大会の鍵を作り直しました。', 'success');
+                if (typeof loadAdminEntries === 'function') loadAdminEntries();
+            } catch (e) {
+                showAdminToast(describeError(e, '大会の鍵を作り直せませんでした。'), 'error');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
