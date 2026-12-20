@@ -827,6 +827,15 @@ const CIQSupabaseAPI = {
         return Number(data) || 0;
     },
 
+    // 運営: 氏名の入れ直しのお願いのメール。dryRun なら人数だけ。afterEntryNumber より後ろの受付番号だけを送る
+    async sendNameReentryRequests(projectId, { dryRun = false, afterEntryNumber = null } = {}) {
+        return this.invokeAuthedFunction('send-email', {
+            type: 'name_reentry_requests',
+            projectId,
+            data: { dryRun, ...(afterEntryNumber === null ? {} : { afterEntryNumber }) },
+        });
+    },
+
     async processPromotionNotices(projectId) {
         return this.invokeAuthedFunction('send-email', { type: 'process_promotions', projectId });
     },

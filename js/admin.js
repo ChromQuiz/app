@@ -188,6 +188,7 @@
                 'delete-project': deleteProject,
                 'rotate-project-key': rotateProjectKey,
                 'retry-promotion-notices': retryPromotionNotices,
+                'send-name-reentry-requests': sendNameReentryRequests,
                 'delete-project-icon': deleteProjectIcon,
             };
             document.querySelectorAll('[data-action]').forEach((el) => {

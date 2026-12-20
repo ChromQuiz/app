@@ -502,8 +502,8 @@ function renderNameReentrySection() {
     // 期限が過ぎたあとは、期限を書かない(入れ直しが要る人は、期限のあとも入れられる)
     const deadline = parsed && !Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() ? parsed : null;
     // 期限は「その時刻になったら締め切り」なので、画面には1分前を出す(0:00 なら前の日の 23:59)
-    const until = deadline ? `${formatDateTimeJa(new Date(deadline.getTime() - 60 * 1000))}までに` : '';
-    el('name-reentry-lead').textContent = `システムの不具合により、エントリーの際に入力いただいた氏名とフリガナを確認できなくなりました。お手数ですが、${until}もう一度入力してください。氏名とフリガナは公開されません。`;
+    const until = deadline ? `${formatDateTimeJa(new Date(deadline.getTime() - 60 * 1000))}までに、` : '';
+    el('name-reentry-lead').textContent = `システムの不具合により、エントリーの際にご入力いただいた氏名とフリガナのデータが失われました。ご迷惑をおかけし、申し訳ありません。お手数ですが、${until}改めてご入力ください。氏名とフリガナは公開されません。`;
     setMsg('name-reentry-msg', '', '');
 }
 
@@ -551,7 +551,7 @@ async function saveNameReentry(event) {
             encryptedPii: encryptedPII,
         });
         for (const id of ['n-family-name', 'n-first-name', 'n-family-kana', 'n-first-kana']) el(id).value = '';
-        showToast('氏名を保存しました。ご協力ありがとうございました。', 'success');
+        showToast('氏名とフリガナを保存しました。ご協力ありがとうございました。', 'success');
         await loadHub();
     } catch (err) {
         setMsg('name-reentry-msg', describeError(err, '保存できませんでした。時間をおいてもう一度お試しください。'), 'error');

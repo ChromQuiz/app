@@ -13,7 +13,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=78"></script>
+    <script defer src="js/supabase_api.js?v=79"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
@@ -289,6 +289,14 @@
                         <p class="hint">キャンセル待ちから繰り上がったのに、お知らせのメールを送れなかった人がいます。送り直すと、サーバーが宛先を確かめて送ります。</p>
                         <p class="hint" id="promotion-retry-list"></p>
                         <button type="button" class="btn" data-action="retry-promotion-notices">繰り上げ通知を送り直す</button>
+                    </div>
+
+                    <div class="phase-block is-wide" id="name-reentry-mail" hidden>
+                        <h2>氏名とフリガナの再入力のお願いのメール</h2>
+                        <p class="hint">まだ氏名とフリガナを入れ直していない人に、お願いのメールを送ります。宛先はサーバーが確かめて送ります。一度送った人には、二度送りません。</p>
+                        <p class="hint" id="name-reentry-mail-count"></p>
+                        <button type="button" class="btn" data-action="send-name-reentry-requests">お願いのメールを送る</button>
+                        <div class="page-msg" id="name-reentry-mail-msg" role="status" aria-live="polite"></div>
                     </div>
 
                     <div class="phase-block is-wide">
@@ -835,12 +843,12 @@
     </div>
 
     <script defer src="js/email_restore.js?v=2"></script>
-    <script defer src="js/admin.js?v=78"></script>
+    <script defer src="js/admin.js?v=79"></script>
     <script defer src="js/upload_validation.js?v=7"></script>
     <script defer src="js/admin_scan.js?v=26"></script>
     <script defer src="js/admin_stats.js?v=31"></script>
     <script defer src="js/admin_graded_pdf.js?v=16"></script>
     <script defer src="js/entry_profile_history.js?v=1"></script>
-    <script defer src="js/admin_settings.js?v=77"></script>
+    <script defer src="js/admin_settings.js?v=78"></script>
 </body>
 </html>

@@ -1583,6 +1583,7 @@
                     loadAdminPiiStates(),
                 ]);
                 updateNameReentryCount(piiStates, entries);
+                refreshNameReentryMailSection(piiStates, entries);
                 adminEntryRowRefs.clear();
                 window._entriesRaw = Object.fromEntries(entries.map(e => [e.id, normalizeSupabaseEntry(e)]));
                 entryNumbers = entries.map(e => e.entry_number || e.entryNumber).sort((a, b) => a - b);
@@ -2010,6 +2011,58 @@
                 loadAdminEntries();
             } catch (e) {
                 showAdminToast(describeError(e, '繰り上げ通知を送り直せませんでした。'), 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // ---------- 氏名の再入力のお願いのメール ----------
+        // まだ入れ直していない人がいるときだけ、サーバーに「まだ送っていない人数」を聞いて、案内を出す。
+        async function refreshNameReentryMailSection(states, entries) {
+            const section = document.getElementById('name-reentry-mail');
+            if (!section) return;
+            const counts = CIQEmailRestore.summarizeNameReentry(states, entries);
+            if (!counts.waiting) { section.hidden = true; return; }
+            try {
+                const preview = await CIQSupabaseAPI.sendNameReentryRequests(projectId, { dryRun: true });
+                const pending = Number(preview?.pending) || 0;
+                section.hidden = pending === 0;
+                const count = document.getElementById('name-reentry-mail-count');
+                if (count) count.textContent = `まだ送っていない人は${pending}人です。`;
+            } catch (e) {
+                console.warn('氏名の再入力のお願いのメールの案内をスキップ:', e);
+                section.hidden = true;
+            }
+        }
+
+        async function sendNameReentryRequests() {
+            const msg = document.getElementById('name-reentry-mail-msg');
+            const show = (text, type) => setPageMessage(msg, text, type);
+            const btn = document.querySelector('[data-action="send-name-reentry-requests"]');
+            try {
+                const preview = await CIQSupabaseAPI.sendNameReentryRequests(projectId, { dryRun: true });
+                const pending = Number(preview?.pending) || 0;
+                if (!pending) { show('送る人はいません。', 'info'); return; }
+                if (!(await showConfirm(`まだ氏名とフリガナを入れ直していない${pending}人に、お願いのメールを送ります。よろしいですか？`, '送る'))) return;
+                if (btn) btn.disabled = true;
+                let sent = 0;
+                let failed = 0;
+                let after = null;
+                for (let round = 0; round < 50; round += 1) {
+                    show(`送っています… ${sent + failed} / ${pending}`, 'info');
+                    const result = await CIQSupabaseAPI.sendNameReentryRequests(projectId, { afterEntryNumber: after });
+                    sent += Number(result?.sent) || 0;
+                    failed += Number(result?.failed) || 0;
+                    if (result?.lastEntryNumber === null || result?.lastEntryNumber === undefined) break;
+                    after = result.lastEntryNumber;
+                    if (!result.remaining) break;
+                }
+                show(failed
+                    ? `${sent}人に送りました。${failed}人には送れませんでした。もう一度押すと、送れなかった人にだけ送ります。`
+                    : `${sent}人に送りました。`, failed ? 'error' : 'success');
+                loadAdminEntries();
+            } catch (e) {
+                show(describeError(e, 'お願いのメールを送れませんでした。'), 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
