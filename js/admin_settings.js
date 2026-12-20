@@ -1570,6 +1570,7 @@
                 }
                 tbody.textContent = '';
                 window.setAdminEntriesCount?.(entries.length);
+                updatePromotionRetrySection(entries);
                 const privateKeyText = projectKeyStore.get();
                 let privJwk = null;
                 if (privateKeyText) {
@@ -1944,6 +1945,43 @@
             } catch (e) {
                 setEntryEditSubmitting(false);
                 setEntryEditStatus(describeError(e, 'エントリー内容を更新できませんでした。'), 'error');
+            }
+        }
+
+        // 繰り上げ通知を送れなかった人(今もエントリー済み・遅刻)。一覧を読むたびに、送り直しの案内を出し直す
+        function updatePromotionRetrySection(entries) {
+            const section = document.getElementById('promotion-retry');
+            if (!section) return;
+            const failed = entries
+                .filter(entry => entry.waitlist_promotion_notice === 'failed' && ['registered', 'late'].includes(entry.status))
+                .sort((a, b) => (a.entry_number || 0) - (b.entry_number || 0));
+            section.hidden = failed.length === 0;
+            const list = document.getElementById('promotion-retry-list');
+            if (list) list.textContent = `送れなかった人は${failed.length}人です。` + failed.map(entry => `${padNum(entry.entry_number)} ${entry.entry_name || ''}`.trim()).join('、');
+        }
+
+        async function retryPromotionNotices() {
+            if (!(await showConfirm('送れなかった繰り上げ通知を、送り直しますか？', '送り直す'))) return;
+            const btn = document.querySelector('[data-action="retry-promotion-notices"]');
+            if (btn) btn.disabled = true;
+            try {
+                const count = await CIQSupabaseAPI.retryPromotionNotices(projectId);
+                if (!count) {
+                    showAdminToast('送り直す繰り上げ通知はありませんでした。', 'info');
+                } else {
+                    const result = await CIQSupabaseAPI.processPromotionNotices(projectId);
+                    const sent = result?.sent || 0;
+                    const failed = result?.failed || 0;
+                    showAdminToast(
+                        failed ? `繰り上げ通知を${sent}件送りました。${failed}件は送れませんでした。` : `繰り上げ通知を${sent}件送りました。`,
+                        failed ? 'error' : 'success',
+                    );
+                }
+                loadAdminEntries();
+            } catch (e) {
+                showAdminToast(describeError(e, '繰り上げ通知を送り直せませんでした。'), 'error');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 

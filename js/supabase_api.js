@@ -812,6 +812,14 @@ const CIQSupabaseAPI = {
     },
 
     // 送信待ちの繰り上げ通知を、サーバーに送らせる（宛先の復号もサーバー側）
+    // 運営: 送れなかった繰り上げ通知を「送信待ち」に戻す(送るのは processPromotionNotices)
+    async retryPromotionNotices(projectId) {
+        const { data, error } = await this.client()
+            .rpc('retry_promotion_notices', { p_project_id: projectId });
+        if (error) throw error;
+        return Number(data) || 0;
+    },
+
     async processPromotionNotices(projectId) {
         return this.invokeAuthedFunction('send-email', { type: 'process_promotions', projectId });
     },

@@ -137,3 +137,19 @@ describe('restore-entry-emails（関数）', async () => {
     expect(restored).toHaveLength(0);
   });
 });
+
+describe('繰り上げ通知の送り直し', () => {
+  const sql = read('supabase/migrations/202612210001_retry_promotion_notices.sql');
+  const settings = read('js/admin_settings.js');
+  it('運営だけが、送れなかった通知を「送信待ち」に戻せる。キャンセルした人は対象外', () => {
+    expect(sql).toMatch(/has_project_role\(p_project_id, array\['owner', 'admin'\]\)/);
+    expect(sql).toMatch(/and waitlist_promotion_notice = 'failed'\s+and status in \('registered', 'late'\);/);
+    expect(sql).toMatch(/revoke all on function public\.retry_promotion_notices\(text\) from public, anon;/);
+  });
+  it('管理画面は、戻してから送信を依頼する(宛先は扱わない)', () => {
+    const fn = settings.slice(settings.indexOf('async function retryPromotionNotices'));
+    expect(fn).toMatch(/await showConfirm\(/);
+    expect(fn).toMatch(/retryPromotionNotices\(projectId\)[\s\S]*processPromotionNotices\(projectId\)/);
+    expect(settings).toMatch(/updatePromotionRetrySection\(entries\);/);
+  });
+});

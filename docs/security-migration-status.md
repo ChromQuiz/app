@@ -1429,4 +1429,5 @@ Notes   : 新しい表を匿名に見せるときは、その migration で明�
 - 再発防止: `project-key` は、`projects.rsa_public_key` と対になっていない鍵を保存も受け渡しもしない（409 `KEY_MISMATCH`）。管理画面は、対になっていないタブの鍵を使わず捨てる。端末に残る `projectKeyFunctionUnavailable` の印は使わない。
 - 作り直し: `project-key` の `rotate`（所有者だけ。保存済みの鍵が読めない状態のときだけ）→ `rotate_project_key`（migration `202612200001`）。`projects.pii_key_version` を繰り上げ、`entries.pii_key_version` は `encrypted_pii` を書いたときにトリガーが入れる。番号が大会と違う行は、古い鍵のまま（入れ直し待ち）。
 - メールアドレスの復元: 管理画面の「メールアドレスの復元」で、Brevo の Logs から書き出したファイル（列: st_text, ts, sub, frm, email, tag, mid, link）を読み込む。ファイルはブラウザの中だけで読み、`mid` をサーバーの送信記録（`email_events.provider_message_id`）と突き合わせてエントリーに結びつける。`restore-entry-emails` が、アドレスがその行の `email_hash_v2` と一致するか・ブラウザが今の公開鍵で暗号化したかを確かめてから、`restore_entry_email`（migration `202612200002`）で保存する。戻した行は氏名・カナが空なので `entries.pii_names_missing = true`（参加者が書き直すと false に戻る）。キャンセル済みの行は戻さない。
-- 残り: 繰り上げ通知の送り直し、氏名の入れ直し（マイエントリー）、お知らせのメール。
+- 繰り上げ通知の送り直し: 管理画面に、送れなかった人（`waitlist_promotion_notice = 'failed'`、今もエントリー済み・遅刻）がいるときだけ「繰り上げ通知の送り直し」を出す。`retry_promotion_notices`（migration `202612210001`、所有者・管理者だけ）で「送信待ち」に戻し、send-email の `process_promotions` が宛先をサーバーで復号して送る。
+- 残り: 氏名の入れ直し（マイエントリー）、お知らせのメール。
