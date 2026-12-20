@@ -9,6 +9,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const PROJECT = 'ciq13';
 const KEY_SECRET = 'project-key-secret-0123456789abcdef0123456789abcdef';
 const SITE = 'https://chromquiz.github.io/app/';
+const CRON = 'cron-secret-0123456789abcdef';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 async function appCrypto() {
@@ -19,7 +20,7 @@ async function appCrypto() {
   return globalThis.AppCrypto;
 }
 
-async function setup({ wrongKey = false } = {}) {
+async function setup({ wrongKey = false, mailAt = null } = {}) {
   const sent = [];
   const mocks = { '_shared/email_provider.ts': () => ({ emailProviderName: () => 'brevo', sendProviderEmail: async (m) => { sent.push(m); return { provider: 'brevo', providerMessageId: `mid-${sent.length}` }; } }) };
   const users = { 'tok-admin': { id: 'u-admin' }, 'tok-scorer': { id: 'u-scorer' } };
@@ -31,14 +32,15 @@ async function setup({ wrongKey = false } = {}) {
   const pair = await AppCrypto.generateRSAKeyPair();
   const other = await AppCrypto.generateRSAKeyPair();
   const db = createFakeDb({
-    projects: [{ id: PROJECT, name: 'CIQ the 13th', rsa_public_key: pair.publicKeyJwk, pii_key_version: 2, waitlist_promotion_period_end: '2026-12-24T15:00:00Z' }],
+    projects: [{ id: PROJECT, name: 'CIQ the 13th', rsa_public_key: pair.publicKeyJwk, pii_key_version: 2, waitlist_promotion_period_end: '2026-12-24T15:00:00Z', name_reentry_mail_at: mailAt }],
     project_members: members,
     project_private_keys: [],
     entries: [],
     email_events: [],
     audit_logs: [],
+    cron_heartbeats: [],
   }, { users, rpc: { log_service_event: () => ({ data: null, error: null }), rate_limit_hit: () => ({ data: 0, error: null }) } });
-  const call = await loadFunction('send-email', { db, env: { PROJECT_KEY_ENCRYPTION_SECRET: KEY_SECRET, CIQ_SITE_URL: SITE }, mocks });
+  const call = await loadFunction('send-email', { db, env: { PROJECT_KEY_ENCRYPTION_SECRET: KEY_SECRET, CIQ_SITE_URL: SITE, CIQ_CRON_SECRET: CRON }, mocks });
   const { wrapPrivateKey } = await import('../supabase/functions/_shared/project_key.ts');
   db.tables.project_private_keys.push({ project_id: PROJECT, encrypted_private_key: await wrapPrivateKey(wrongKey ? other.privateKeyJwk : pair.privateKeyJwk) });
   const enc = async (email) => AppCrypto.encryptRSA(JSON.stringify({ email, familyName: '', firstName: '' }), pair.publicKeyJwk);
@@ -49,7 +51,8 @@ async function setup({ wrongKey = false } = {}) {
     { id: id(4), project_id: PROJECT, entry_number: 4, status: 'registered', pii_key_version: 2, pii_names_missing: false, encrypted_pii: await enc('d@example.com') },
   );
   const ask = (data = {}, token = 'tok-admin') => call({ type: 'name_reentry_requests', projectId: PROJECT, data }, { token });
-  return { db, sent, ask };
+  const cron = () => call({ type: 'process_promotions' }, { headers: { 'x-ciq-cron-secret': CRON } });
+  return { db, sent, ask, cron, call };
 }
 
 describe('send-email: name_reentry_requests', () => {
@@ -112,5 +115,35 @@ describe('send-email: name_reentry_requests', () => {
     for (const m of src.matchAll(/console\.(log|error|warn)\(([^;]*)\)/g)) {
       expect(m[2]).not.toMatch(/email|pii\b|familyName/);
     }
+  });
+});
+
+describe('決めた時刻の自動送信(定期実行の process_promotions)', () => {
+  it('予定の時刻を過ぎていれば、定期実行が送り、送り終えたら予定を消す。二度目は送らない', async () => {
+    const { db, sent, cron } = await setup({ mailAt: '2000-01-01T00:00:00Z' });
+    const r = await cron();
+    expect(r.json.nameReentry).toEqual({ [PROJECT]: { sent: 2, failed: 0, done: true } });
+    expect(sent.map((m) => m.to)).toEqual(['a@example.com', 'b@example.com']);
+    expect(db.tables.projects[0].name_reentry_mail_at).toBe(null);
+    expect(db.tables.cron_heartbeats[0].name).toBe('send-email');
+    await cron();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('予定がない・まだ時刻になっていないときは送らない', async () => {
+    for (const mailAt of [null, '2099-01-01T00:00:00Z']) {
+      const { sent, cron, db } = await setup({ mailAt });
+      await cron();
+      expect(sent, String(mailAt)).toHaveLength(0);
+      expect(db.tables.projects[0].name_reentry_mail_at).toBe(mailAt);
+    }
+  });
+
+  it('合言葉のない呼び出し(管理者など)では、自動送信は動かない', async () => {
+    const { sent, call, db } = await setup({ mailAt: '2000-01-01T00:00:00Z' });
+    const r = await call({ type: 'process_promotions', projectId: PROJECT }, { token: 'tok-admin' });
+    expect(r.status).toBe(200);
+    expect(sent).toHaveLength(0);
+    expect(db.tables.projects[0].name_reentry_mail_at).toBe('2000-01-01T00:00:00Z');
   });
 });
