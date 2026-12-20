@@ -13,7 +13,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=75"></script>
+    <script defer src="js/supabase_api.js?v=76"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
@@ -268,6 +268,20 @@
                         <p class="hint">サーバーに保存されている大会の鍵が、この大会の鍵と一致しません。このままでは、参加者の氏名・カナ・メールを読めず、これから届くエントリーも読めません。</p>
                         <p class="hint">作り直すと、これから届くエントリーと、入れ直してもらった分は読めるようになります。今ある分は、作り直しても読めないままです。作り直せるのは、大会の所有者だけです。</p>
                         <button type="button" class="btn danger" data-action="rotate-project-key">大会の鍵を作り直す</button>
+                    </div>
+
+                    <div class="phase-block is-wide" id="email-restore" hidden>
+                        <h2>メールアドレスの復元</h2>
+                        <p class="hint">大会の鍵を作り直す前の参加者のメールアドレスを、Brevo の送信記録から戻します。Brevo の Transactional の Logs で、エントリーの期間を指定して Download したファイルを読み込んでください。</p>
+                        <p class="hint">ファイルはこのブラウザの中だけで読み、メールアドレスは大会の鍵で暗号化してから保存します。参加者がログインに使っているアドレスと一致したものだけを戻します。氏名・カナは戻らないので、参加者に入れ直してもらいます。</p>
+                        <p class="hint" id="email-restore-count"></p>
+                        <div class="file-upload-zone" data-file-trigger="email-restore-file">
+                            <span data-icon="cloud-arrow-up" aria-hidden="true"></span>
+                            <div class="file-label">送信記録のファイルを読み込む</div>
+                            <div class="file-name" id="email-restore-file-name"></div>
+                            <input type="file" id="email-restore-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" aria-label="Brevo の送信記録のファイル" />
+                        </div>
+                        <div class="page-msg" id="email-restore-msg" role="status" aria-live="polite"></div>
                     </div>
 
                     <div class="phase-block is-wide">
@@ -811,7 +825,8 @@
         </div>
     </div>
 
-    <script defer src="js/admin.js?v=76"></script>
+    <script defer src="js/email_restore.js?v=1"></script>
+    <script defer src="js/admin.js?v=77"></script>
     <script defer src="js/upload_validation.js?v=7"></script>
     <script defer src="js/admin_scan.js?v=26"></script>
     <script defer src="js/admin_stats.js?v=31"></script>
