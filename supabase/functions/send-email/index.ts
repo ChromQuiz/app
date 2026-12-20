@@ -5,6 +5,7 @@ import { hmacHex, safeEqual, signingSecret, SigningConfigError } from '../_share
 import { logServiceEvent } from '../_shared/audit.ts';
 import { getBearerToken, requireAdminMember } from '../_shared/project_key.ts';
 import { processPromotionNotices } from '../_shared/promotion_notice.ts';
+import { formatReentryDeadline, NAME_REENTRY_TEMPLATE, NameReentryKeyError, processNameReentryRequests } from '../_shared/name_reentry_mail.ts';
 import { clientIp, clientIpHash, enforceIpRateLimit, enforceProjectDailyEmailCap, RateLimitError } from '../_shared/rate_limit.ts';
 import { emailHashFromNormalized, issueEmailVerifiedToken, verifyEmailVerifiedToken } from '../_shared/email_verify.ts';
 import { ParticipantHashConfigError, pepperHash } from '../_shared/participant_hash.ts';
@@ -299,6 +300,46 @@ function waitlistPromoted(data: Record<string, unknown>): EmailTemplate {
   });
 }
 
+// 氏名・カナの入れ直しのお願い(大会の鍵を作り直した大会)。氏名が読めないので、宛名は置かない。
+function nameReentryRequest(data: Record<string, unknown>): EmailTemplate {
+  const name = projectName(data);
+  const entryNumber = String(data.entryNumber || '');
+  const deadline = String(data.deadline || '');
+  const myUrl = String(data.myUrl || '');
+  const paragraphs = [
+    `${name} にエントリーいただき、ありがとうございます。`,
+    'システムの不具合により、エントリーの際に入力いただいた氏名とフリガナを、運営が確認できなくなりました。ご迷惑をおかけし、申し訳ありません。',
+    'お手数ですが、マイエントリーにログインし、画面のいちばん上に出る欄から、氏名とフリガナをもう一度入力してください。',
+  ];
+  const notes = [
+    '・エントリーは有効なままです。受付番号、当日受付の二次元コード、エントリーネームなどの内容は変わりません。',
+    '・氏名とフリガナは公開されません。',
+    '・今回の不具合で、個人情報が外部に漏れたことはありません。',
+  ];
+  const rows: Array<[string, string]> = [['受付番号', entryNumber]];
+  if (deadline) rows.push(['入力の期限', deadline]);
+  return {
+    subject: `【${name}】氏名の再入力のお願い（No.${entryNumber}）`,
+    html: mailShell(name, `
+      ${paragraphs.map((text) => mailText(text)).join('')}
+      ${mailRows(rows)}
+      ${mailButtons('マイエントリーを開く', myUrl)}
+      ${notes.map((text) => mailNote(text).replace('margin:0 0 20px', 'margin:0 0 6px')).join('')}
+      ${mailText(`${name} 実行委員会`, 'margin:18px 0 0;')}
+    `),
+    text: [
+      paragraphs.join('\n\n'),
+      [
+        `受付番号：${entryNumber}`,
+        deadline ? `入力の期限：${deadline}` : '',
+        myUrl ? `マイエントリー：${myUrl}` : '',
+      ].filter(Boolean).join('\n'),
+      notes.join('\n'),
+      `${name} 実行委員会`,
+    ].join('\n\n'),
+  };
+}
+
 function verificationEmail(projectNameValue: string, code: string, purpose = 'entry'): EmailTemplate {
   const reset = purpose === 'password_reset';
   const lead = reset ? 'パスワードの再発行のため、以下のコードを入力してください。' : 'エントリーフォームに以下のコードを入力してください。';
@@ -524,6 +565,64 @@ Deno.serve(withCors(async (req) => {
         },
       });
       return jsonResponse({ ok: true, ...result });
+    }
+
+    if (type === 'name_reentry_requests') {
+      // 氏名の入れ直しのお願い。呼べるのは、その大会の所有者・管理者だけ。dryRun なら、送る人数だけを返す。
+      const supabase = createServiceClient();
+      const scopeProjectId = String(projectId ?? '').trim();
+      if (!scopeProjectId) return jsonResponse({ error: '大会情報を取得できませんでした。ページを再読み込みして、もう一度お試しください。' }, 400);
+      let member;
+      try {
+        member = await requireAdminMember(supabase, scopeProjectId, getBearerToken(req));
+      } catch {
+        return jsonResponse({ error: 'この操作の権限がありません。' }, 403);
+      }
+      const dryRun = data?.dryRun === true;
+      const afterRaw = Number(data?.afterEntryNumber);
+      const siteUrl = (Deno.env.get('CIQ_SITE_URL') || '').trim();
+      const myUrl = /^https?:\/\//i.test(siteUrl)
+        ? new URL(`my.html?pid=${encodeURIComponent(scopeProjectId)}`, siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`).href
+        : '';
+      try {
+        const result = await processNameReentryRequests(supabase, {
+          projectId: scopeProjectId,
+          dryRun,
+          afterEntryNumber: Number.isFinite(afterRaw) ? afterRaw : undefined,
+          send: async (item) => {
+            await enforceProjectDailyEmailCap(supabase, item.projectId);
+            await recordAndSend({
+              projectId: item.projectId,
+              entryId: item.entryId,
+              recipientHash: await pepperHash(await sha256Hex(item.email)),
+              template: NAME_REENTRY_TEMPLATE,
+              to: item.email,
+              message: nameReentryRequest({
+                projectName: item.projectName,
+                entryNumber: String(item.entryNumber).padStart(3, '0'),
+                deadline: formatReentryDeadline(item.deadline),
+                myUrl,
+              }),
+            });
+          },
+        });
+        if (!dryRun && (result.sent || result.failed)) {
+          await logServiceEvent(supabase, {
+            projectId: scopeProjectId,
+            action: 'name_reentry_requests_sent',
+            actorKind: 'staff',
+            actorUserId: member.user_id,
+            actorMemberId: member.id,
+            afterData: { sent: result.sent, failed: result.failed },
+          });
+        }
+        return jsonResponse({ ok: true, ...result });
+      } catch (error) {
+        if (error instanceof NameReentryKeyError) {
+          return jsonResponse({ error: '大会の鍵を読めないため、宛先を確かめられません。管理画面を開き直してから、もう一度お試しください。' }, 409);
+        }
+        throw error;
+      }
     }
 
     if (!type || !to) return jsonResponse({ error: 'メール送信に必要な宛先または種別が不足しています。' }, 400);
