@@ -492,21 +492,34 @@ function renderNameReentrySection() {
     const section = el('name-reentry-section');
     if (!section) return;
     const state = myCapabilities.nameReentry || {};
-    if (!state.available) {
+    // 入れ直した人は、受付中ならエントリー内容の編集で氏名も書き直せるので、出さない
+    if (!state.available || (!state.required && myCapabilities.editable)) {
         section.hidden = true;
         return;
     }
     section.hidden = false;
+    // まだの人には、いちばん上に出す。入れ直した人には、エントリー内容の下に、ボタンだけ出す
+    const hub = el('hub');
+    if (state.required) {
+        if (hub.firstElementChild !== section) hub.prepend(section);
+        el('name-reentry-open-btn').hidden = true;
+        el('name-reentry-form').hidden = false;
+    } else {
+        el('summary-section').after(section);
+        el('name-reentry-open-btn').hidden = false;
+        el('name-reentry-form').hidden = true;
+    }
     const parsed = state.deadline ? new Date(state.deadline) : null;
     // 期限が過ぎたあとは、期限を書かない(入れ直しが要る人は、期限のあとも入れられる)
     const deadline = parsed && !Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() ? parsed : null;
     // 期限は「その時刻になったら締め切り」なので、画面には1分前を出す(0:00 なら前の日の 23:59)
     const shown = deadline ? formatDateTimeJa(new Date(deadline.getTime() - 60 * 1000)) : '';
     const until = deadline ? `${shown}までに` : '';
+    el('name-reentry-heading').textContent = state.required ? '氏名の再入力のお願い' : '氏名の書き直し';
     el('name-reentry-lead').textContent = state.required
-        ? `システムの不具合により、エントリーのときに入力いただいた氏名とフリガナを確認できなくなりました。お手数ですが、${until}もう一度入力してください。氏名とフリガナは公開されません。`
+        ? `システムの不具合により、エントリーの際に入力いただいた氏名とフリガナを確認できなくなりました。お手数ですが、${until}もう一度入力してください。氏名とフリガナは公開されません。`
         : `氏名とフリガナは入力済みです。${deadline ? `${shown}まで、` : ''}書き直すことができます。氏名とフリガナは公開されません。`;
-    el('name-reentry-btn').textContent = state.required ? '氏名を保存する' : '書き直す';
+    el('name-reentry-btn').textContent = '氏名を保存する';
     setMsg('name-reentry-msg', '', '');
 }
 
@@ -931,6 +944,11 @@ function setupEvents() {
     el('close-edit-btn')?.addEventListener('click', () => hideEl(el('edit-section')));
     el('edit-card')?.addEventListener('submit', saveEdit);
     el('name-reentry-form')?.addEventListener('submit', saveNameReentry);
+    el('name-reentry-open-btn')?.addEventListener('click', () => {
+        el('name-reentry-open-btn').hidden = true;
+        el('name-reentry-form').hidden = false;
+        el('n-family-name').focus();
+    });
     el('late-btn')?.addEventListener('click', markLate);
     el('cancel-btn')?.addEventListener('click', cancelEntry);
     el('view-result-btn')?.addEventListener('click', viewResult);

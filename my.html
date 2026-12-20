@@ -88,12 +88,14 @@
 
         <!-- ハブ本体 -->
         <div id="hub" class="u-hidden">
-            <!-- 氏名・カナの入れ直し(大会の鍵を作り直した大会で、入れ直しが要る人だけ) -->
+            <!-- 氏名・カナの入れ直し(大会の鍵を作り直した大会)。まだの人には、いちばん上に出す。
+                 入れ直した人には、エントリー内容の下に移して、ボタンを押したときだけフォームを出す(my.js) -->
             <section class="my-section" id="name-reentry-section" aria-labelledby="name-reentry-heading" hidden>
                 <div class="my-section-head">
                     <h2 id="name-reentry-heading">氏名の再入力のお願い</h2>
                 </div>
                 <p class="my-note" id="name-reentry-lead"></p>
+                <button type="button" class="btn secondary u-full-width" id="name-reentry-open-btn" hidden>氏名を書き直す</button>
                 <form id="name-reentry-form" novalidate>
                     <div class="form-row">
                         <div class="form-group">
@@ -287,6 +289,6 @@
 
     <script defer src="js/email.js?v=14"></script>
     <script defer src="js/share_card.js?v=9"></script>
-    <script defer src="js/my.js?v=34"></script>
+    <script defer src="js/my.js?v=35"></script>
 </body>
 </html>
