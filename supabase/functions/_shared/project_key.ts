@@ -77,7 +77,7 @@ export async function requireAdminMember(supabase: ReturnType<typeof createServi
 
   const { data: member, error } = await supabase
     .from('project_members')
-    .select('id, role, status')
+    .select('id, user_id, role, status')
     .eq('project_id', projectId)
     .eq('user_id', userData.user.id)
     .eq('status', 'active')
@@ -110,4 +110,13 @@ export async function loadProjectPublicKey(supabase: ReturnType<typeof createSer
     .maybeSingle();
   if (error) throw error;
   return (data?.rsa_public_key ?? null) as Record<string, unknown> | null;
+}
+
+// 新しく作った公開鍵として受け付けられる形か(RSA の n / e があること。大きさは 2048 ビット以上)
+export function isRsaPublicKey(publicKeyJwk: unknown) {
+  if (!publicKeyJwk || typeof publicKeyJwk !== 'object') return false;
+  const pub = publicKeyJwk as Record<string, unknown>;
+  if (pub.kty !== 'RSA' || typeof pub.n !== 'string' || typeof pub.e !== 'string') return false;
+  if ('d' in pub) return false; // 公開鍵に秘密の部分を混ぜない
+  return pub.n.length >= 342; // base64url で 2048 ビット = 342 文字
 }

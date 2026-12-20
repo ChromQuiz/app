@@ -66,3 +66,19 @@ describe('the project private key never lives in localStorage (V9)', () => {
     expect(src).toMatch(/ensureProjectPrivateKeyAvailable\(project\.rsa_public_key\)/);
   });
 });
+
+describe('大会の鍵の作り直し（管理画面）', () => {
+  const admin = read('js/admin.js');
+  const html = read('admin.html');
+  it('鍵が一致しない・保存されていないときだけ、作り直しの案内を出す', () => {
+    expect(html).toMatch(/<div class="phase-block is-wide" id="project-key-repair" hidden>/);
+    expect(admin).toMatch(/if \(e\?\.code === 'KEY_MISMATCH' \|\| e\?\.status === 404\)/);
+  });
+  it('新しい鍵の組はブラウザで作り、確認してから project-key の rotate に渡す', () => {
+    const fn = admin.slice(admin.indexOf('async function rotateProjectKey'));
+    expect(fn).toMatch(/await showConfirm\(/);
+    expect(fn).toMatch(/AppCrypto\.generateRSAKeyPair\(\)/);
+    expect(fn).toMatch(/CIQSupabaseAPI\.rotateProjectKey\(projectId, publicKeyJwk, privateKeyJwk\)/);
+    expect(read('js/supabase_api.js')).toMatch(/action: 'rotate',/);
+  });
+});

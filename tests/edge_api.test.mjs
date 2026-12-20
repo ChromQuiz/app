@@ -159,6 +159,69 @@ describe('project-key は、大会の公開鍵と対になっていない鍵を�
   });
 });
 
+describe('project-key rotate（大会の鍵の作り直し）', () => {
+  const N_OLD = 'o'.repeat(342);
+  const N_NEW = 'n'.repeat(342);
+  const OLD_PUB = { kty: 'RSA', n: N_OLD, e: 'AQAB' };
+  const NEW_PUB = { kty: 'RSA', n: N_NEW, e: 'AQAB' };
+  const NEW_PRIV = { kty: 'RSA', n: N_NEW, e: 'AQAB', d: 'new-d' };
+  const WRONG_PRIV = { kty: 'RSA', n: 'w'.repeat(342), e: 'AQAB', d: 'wrong-d' };
+  const OLD_PRIV = { kty: 'RSA', n: N_OLD, e: 'AQAB', d: 'old-d' };
+
+  async function setup(storedKey) {
+    const calls = [];
+    const db = createFakeDb({ projects: [{ id: PROJECT, rsa_public_key: OLD_PUB }], project_members: members, project_private_keys: [] }, {
+      users,
+      rpc: { rotate_project_key: (a) => { calls.push(a); return { data: { new_version: 2 }, error: null }; } },
+    });
+    const call = await loadFunction('project-key', { db });
+    if (storedKey) {
+      // 保存は対になっている鍵しか受け付けないので、壊れた状態は公開鍵を一時的に合わせて作る
+      const saved = db.tables.projects[0].rsa_public_key;
+      db.tables.projects[0].rsa_public_key = { kty: 'RSA', n: storedKey.n, e: 'AQAB' };
+      expect((await call({ action: 'store', projectId: PROJECT, privateKeyJwk: storedKey }, { token: 'tok-owner' })).json).toEqual({ ok: true });
+      db.tables.projects[0].rsa_public_key = saved;
+    }
+    return { db, call, calls };
+  }
+
+  it('保存済みの鍵が別の大会のもの（読めない）なら、所有者は作り直せる。秘密鍵は包んでから渡す', async () => {
+    const { call, calls } = await setup(WRONG_PRIV);
+    const r = await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: NEW_PUB, privateKeyJwk: NEW_PRIV }, { token: 'tok-owner' });
+    expect(r.json).toEqual({ ok: true, piiKeyVersion: 2 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].p_public_key).toEqual(NEW_PUB);
+    expect(calls[0].p_encrypted_private_key).toMatch(/^v1\./);
+    expect(JSON.stringify(calls[0])).not.toContain('new-d');
+    expect(calls[0].p_actor_member_id).toBe('m-owner');
+    expect(calls[0].p_actor_user_id).toBe('u-owner');
+  });
+
+  it('保存済みの鍵が正常（対になっている）なら、作り直さない', async () => {
+    const { call, calls } = await setup(OLD_PRIV);
+    const r = await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: NEW_PUB, privateKeyJwk: NEW_PRIV }, { token: 'tok-owner' });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe('KEY_OK');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('所有者でない管理者は作り直せない。新しい鍵の組が対になっていない・小さい・公開鍵に秘密が混ざっているときも断る', async () => {
+    const { call, calls } = await setup(WRONG_PRIV);
+    expect((await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: NEW_PUB, privateKeyJwk: NEW_PRIV }, { token: 'tok-admin' })).status).toBe(403);
+    expect((await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: NEW_PUB, privateKeyJwk: WRONG_PRIV }, { token: 'tok-owner' })).status).toBe(400);
+    const small = { kty: 'RSA', n: 'x', e: 'AQAB' };
+    expect((await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: small, privateKeyJwk: { ...small, d: 'd' } }, { token: 'tok-owner' })).status).toBe(400);
+    expect((await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: NEW_PRIV, privateKeyJwk: NEW_PRIV }, { token: 'tok-owner' })).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('鍵が保存されていない大会でも、作り直せる', async () => {
+    const { call, calls } = await setup(null);
+    expect((await call({ action: 'rotate', projectId: PROJECT, publicKeyJwk: NEW_PUB, privateKeyJwk: NEW_PRIV }, { token: 'tok-owner' })).json.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('create-scorer-invite', () => {
   it('採点者の招待: 平文のトークンはこの応答だけ。DB に渡るのは HMAC。上限人数は指定でき、役割と期限は指定できない', async () => {
     const calls = [];

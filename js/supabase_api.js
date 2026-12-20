@@ -327,6 +327,7 @@ const CIQSupabaseAPI = {
             const error = new Error(data?.error || '処理できませんでした。時間をおいてもう一度お試しください。');
             error.status = res.status;
             error.functionName = name;
+            if (data?.code) error.code = data.code;
             throw error;
         }
         return data;
@@ -350,6 +351,7 @@ const CIQSupabaseAPI = {
             const error = new Error(data?.error || '処理できませんでした。時間をおいてもう一度お試しください。');
             error.status = res.status;
             error.functionName = name;
+            if (data?.code) error.code = data.code;
             throw error;
         }
         return data;
@@ -615,6 +617,17 @@ const CIQSupabaseAPI = {
             privateKeyJwk,
         });
         if (!data?.ok) throw new Error(data?.error || '大会の鍵を保存できませんでした。');
+        return data;
+    },
+
+    async rotateProjectKey(projectId, publicKeyJwk, privateKeyJwk) {
+        const data = await this.invokeAuthedFunction('project-key', {
+            action: 'rotate',
+            projectId,
+            publicKeyJwk,
+            privateKeyJwk,
+        });
+        if (!data?.ok) throw new Error(data?.error || '大会の鍵を作り直せませんでした。');
         return data;
     },
 
