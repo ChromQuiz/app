@@ -395,6 +395,8 @@ const CIQSupabaseAPI = {
             isChubu: row.is_chubu,
             status: row.status,
             checkedIn: row.checked_in,
+            // 氏名・フリガナの再入力の状態('waiting' / 'done' / null)。氏名そのものは公開用の一覧にない
+            namesReentry: row.names_reentry ?? null,
             timestamp: row.created_at ? new Date(row.created_at).getTime() : 0,
         };
     },
@@ -402,7 +404,7 @@ const CIQSupabaseAPI = {
     async getPublicEntries(projectId) {
         const { data, error } = await this.client()
             .from('public_entry_list')
-            .select('entry_number, entry_name, affiliation, grade, message, is_chubu, status, checked_in, created_at')
+            .select('entry_number, entry_name, affiliation, grade, message, is_chubu, status, checked_in, names_reentry, created_at')
             .eq('project_id', projectId)
             .order('created_at', { ascending: true })
             .order('entry_number', { ascending: true });

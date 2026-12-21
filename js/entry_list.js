@@ -180,6 +180,18 @@ const params = new URLSearchParams(location.search);
             nameTd.dataset.label = 'エントリーネーム';
             nameTd.textContent = e.entryName || '';
 
+            // 氏名・フリガナの再入力の状態（管理画面と同じバッジ）
+            const reentryTd = document.createElement('td');
+            reentryTd.className = 'entry-list-reentry-cell';
+            reentryTd.dataset.label = '再入力';
+            const reentryLabel = { waiting: '再入力待ち', done: '再入力済み' }[e.namesReentry];
+            if (reentryLabel) {
+                const badge = document.createElement('span');
+                badge.className = e.namesReentry === 'waiting' ? 'badge warning' : 'badge success';
+                badge.textContent = reentryLabel;
+                reentryTd.appendChild(badge);
+            }
+
             const affiliationTd = document.createElement('td');
             affiliationTd.className = 'entry-list-affiliation-cell';
             affiliationTd.dataset.label = '所属';
@@ -201,7 +213,7 @@ const params = new URLSearchParams(location.search);
             metaTd.className = 'entry-list-meta-cell';
             setInlineParts(metaTd, [e.affiliation || '', grade]);
 
-            tr.append(numberTd, timeTd, nameTd, affiliationTd, gradeTd, metaTd, messageTd);
+            tr.append(numberTd, timeTd, reentryTd, nameTd, affiliationTd, gradeTd, metaTd, messageTd);
             body.appendChild(tr);
         };
 
@@ -234,7 +246,7 @@ const params = new URLSearchParams(location.search);
         const tr = document.createElement('tr');
         tr.className = 'entry-list-message-row';
         const td = document.createElement('td');
-        td.colSpan = 7;
+        td.colSpan = 8;
         td.className = 'entry-table-message';
         td.textContent = message;
         tr.appendChild(td);
@@ -246,7 +258,7 @@ const params = new URLSearchParams(location.search);
         const divider = document.createElement('tr');
         divider.className = `entry-list-divider entry-list-message-row ${toneClass}`;
         const td = document.createElement('td');
-        td.colSpan = 7;
+        td.colSpan = 8;
         const heading = document.createElement('span');
         heading.className = 'entry-list-divider-title';
         heading.append(createIcon(iconClass), title);

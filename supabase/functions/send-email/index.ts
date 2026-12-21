@@ -505,6 +505,76 @@ async function recordAndSend(args: {
   }
 }
 
+// 氏名の入れ直しのお願いのメールを1通送る(管理画面の操作と、決めた時刻の自動送信で同じものを使う)
+function nameReentrySender(supabase: ReturnType<typeof createServiceClient>, myUrl: string) {
+  return async (item: { projectId: string; projectName: string; entryId: string; entryNumber: number; email: string; deadline: string | null }) => {
+    await enforceProjectDailyEmailCap(supabase, item.projectId);
+    await recordAndSend({
+      projectId: item.projectId,
+      entryId: item.entryId,
+      recipientHash: await pepperHash(await sha256Hex(item.email)),
+      template: NAME_REENTRY_TEMPLATE,
+      to: item.email,
+      message: nameReentryRequest({
+        projectName: item.projectName,
+        entryNumber: String(item.entryNumber).padStart(3, '0'),
+        deadline: formatReentryDeadline(item.deadline),
+        myUrl,
+      }),
+    });
+  };
+}
+
+function myEntryUrl(siteUrl: string, projectId: string) {
+  return /^https?:\/\//i.test(siteUrl)
+    ? new URL(`my.html?pid=${encodeURIComponent(projectId)}`, siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`).href
+    : '';
+}
+
+// 送信予定(projects.name_reentry_mail_at)を過ぎた大会に送る。1回で送り切れなければ、次の定期実行が続きを送る。
+// 送る人がいなくなったら(送れなかった人がいても)予定を消す。送れなかった人には、管理画面のボタンで送り直す。
+const SCHEDULED_ROUNDS = 5;
+async function runScheduledNameReentryMails(supabase: ReturnType<typeof createServiceClient>, siteUrl: string) {
+  const { data: projects, error } = await supabase
+    .from('projects')
+    .select('id')
+    .not('name_reentry_mail_at', 'is', null)
+    .lte('name_reentry_mail_at', new Date().toISOString());
+  if (error) throw error;
+  const summary: Record<string, { sent: number; failed: number; done: boolean }> = {};
+  for (const project of projects || []) {
+    const projectId = String(project.id);
+    const send = nameReentrySender(supabase, myEntryUrl(siteUrl, projectId));
+    let sent = 0;
+    let failed = 0;
+    let after: number | undefined;
+    let done = false;
+    try {
+      for (let round = 0; round < SCHEDULED_ROUNDS; round += 1) {
+        const result = await processNameReentryRequests(supabase, { projectId, afterEntryNumber: after, send });
+        sent += result.sent;
+        failed += result.failed;
+        if (result.lastEntryNumber === null || !result.remaining) { done = true; break; }
+        after = result.lastEntryNumber;
+      }
+    } catch (error) {
+      console.error(`[name-reentry-mail] scheduled run failed for ${projectId}: ${error instanceof Error ? error.name : 'error'}`);
+    }
+    // 最後まで送れたときだけ予定を消す。途中で止まったときは、次の定期実行が続きから送る(送った人には二度送らない)
+    if (done) await supabase.from('projects').update({ name_reentry_mail_at: null }).eq('id', projectId);
+    if (sent || failed) {
+      await logServiceEvent(supabase, {
+        projectId,
+        action: 'name_reentry_requests_sent',
+        actorKind: 'system',
+        afterData: { sent, failed, scheduled: true },
+      });
+    }
+    summary[projectId] = { sent, failed, done };
+  }
+  return summary;
+}
+
 Deno.serve(withCors(async (req) => {
   const options = handleOptions(req);
   if (options) return options;
@@ -557,7 +627,13 @@ Deno.serve(withCors(async (req) => {
           });
         },
       });
-      return jsonResponse({ ok: true, ...result });
+      // 定期実行のときだけ: 送信予定の時刻を過ぎた大会に、氏名の入れ直しのお願いのメールを送る
+      let scheduled = null;
+      if (isInternal) {
+        await supabase.from('cron_heartbeats').upsert({ name: 'send-email', last_run_at: new Date().toISOString() });
+        scheduled = await runScheduledNameReentryMails(supabase, siteUrl);
+      }
+      return jsonResponse({ ok: true, ...result, ...(scheduled ? { nameReentry: scheduled } : {}) });
     }
 
     if (type === 'name_reentry_requests') {
@@ -574,30 +650,13 @@ Deno.serve(withCors(async (req) => {
       const dryRun = data?.dryRun === true;
       const afterRaw = Number(data?.afterEntryNumber);
       const siteUrl = (Deno.env.get('CIQ_SITE_URL') || '').trim();
-      const myUrl = /^https?:\/\//i.test(siteUrl)
-        ? new URL(`my.html?pid=${encodeURIComponent(scopeProjectId)}`, siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`).href
-        : '';
+      const myUrl = myEntryUrl(siteUrl, scopeProjectId);
       try {
         const result = await processNameReentryRequests(supabase, {
           projectId: scopeProjectId,
           dryRun,
           afterEntryNumber: Number.isFinite(afterRaw) ? afterRaw : undefined,
-          send: async (item) => {
-            await enforceProjectDailyEmailCap(supabase, item.projectId);
-            await recordAndSend({
-              projectId: item.projectId,
-              entryId: item.entryId,
-              recipientHash: await pepperHash(await sha256Hex(item.email)),
-              template: NAME_REENTRY_TEMPLATE,
-              to: item.email,
-              message: nameReentryRequest({
-                projectName: item.projectName,
-                entryNumber: String(item.entryNumber).padStart(3, '0'),
-                deadline: formatReentryDeadline(item.deadline),
-                myUrl,
-              }),
-            });
-          },
+          send: nameReentrySender(supabase, myUrl),
         });
         if (!dryRun && (result.sent || result.failed)) {
           await logServiceEvent(supabase, {

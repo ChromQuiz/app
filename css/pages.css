@@ -1074,6 +1074,10 @@ body.page-wrapper:has(#terms-card) .page-container {
   white-space: nowrap;
 }
 
+.entry-list-reentry-cell {
+  white-space: nowrap;
+}
+
 .entry-list-message-cell,
 .entry-table-message {
   color: var(--ink-2);
@@ -4869,11 +4873,11 @@ body.page-question .answer-line {
 
   body.page-entry-list .list-container tr:not(.entry-list-message-row) {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "num name time"
-      ".   meta meta"
-      ".   msg  msg ";
+      "num name reentry time"
+      ".   meta meta    meta"
+      ".   msg  msg     msg ";
     column-gap: 0;
     align-items: baseline;
     padding: 12px var(--sp-4);
@@ -4926,6 +4930,16 @@ body.page-question .answer-line {
     grid-area: name;
     font-size: var(--text-body);
     overflow-wrap: anywhere;
+  }
+
+  /* 再入力のバッジは、エントリーネームの右（日時の左）に出す */
+  body.page-entry-list .list-container .entry-list-reentry-cell {
+    grid-area: reentry;
+    align-self: center;
+  }
+
+  body.page-entry-list .list-container .entry-list-reentry-cell:not(:empty) {
+    margin-left: var(--sp-2);
   }
 
   body.page-entry-list .list-container .c-time {
