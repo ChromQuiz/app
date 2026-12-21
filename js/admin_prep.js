@@ -448,7 +448,8 @@
                     setProgressClass(overlayBar, (i / total) * 100);
 
                     const page = await pdfDoc.getPage(i);
-                    const viewport = page.getViewport({ scale: scanConfig.scale || 1.8 });
+                    const pageSize = page.getViewport({ scale: 1 });
+                    const viewport = page.getViewport({ scale: CIQScanReading.renderScaleFor(pageSize.width, pageSize.height, scanConfig.scale || 1.8) });
                     workCanvas.width = viewport.width; workCanvas.height = viewport.height;
                     workCtx.fillStyle = '#ffffff'; workCtx.fillRect(0, 0, workCanvas.width, workCanvas.height);
                     stepStartedAt = performance.now();
@@ -633,17 +634,24 @@
             }
         }
 
+        // 四隅のマーカーを探す。まず画像のまま探し、4個そろわなければ、細い線(解答欄の枠線)を消した画像で探し直す。
         function detectTombo(refTombo) {
             if (typeof AR === 'undefined') return { points: refTombo.map(r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })), error: true, foundCount: 0, markerMap: {} };
             const imageData = workCtx.getImageData(0, 0, workCanvas.width, workCanvas.height);
-            const markers = new AR.Detector().detect(imageData);
-            const detected = [], markerMap = {}; let error = false, foundCount = 0;
-            [0, 1, 2, 3].forEach((id, i) => {
-                const m = markers.find(m => m.id === id);
-                if (m) { let sx = 0, sy = 0; m.corners.forEach(c => { sx += c.x; sy += c.y }); const pt = { x: sx / 4, y: sy / 4 }; detected.push(pt); markerMap[id] = pt; foundCount++; }
-                else { const ref = refTombo[i] || refTombo[0]; detected.push({ x: ref.x + ref.w / 2, y: ref.y + ref.h / 2 }); error = true; }
+            const markerMap = CIQScanReading.pickMarkerCenters(new AR.Detector().detect(imageData));
+            const pxPerMm = Math.min(workCanvas.width, workCanvas.height) / 210;
+            for (const mm of CIQScanReading.THIN_LINE_MM) {
+                if (Object.keys(markerMap).length === 4) break;
+                const cleaned = CIQScanReading.closeThinLines(imageData, pxPerMm * mm / 2);
+                CIQScanReading.pickMarkerCenters(new AR.Detector().detect(cleaned), markerMap);
+            }
+            const detected = [0, 1, 2, 3].map((id, i) => {
+                if (markerMap[id]) return markerMap[id];
+                const ref = refTombo[i] || refTombo[0];
+                return { x: ref.x + ref.w / 2, y: ref.y + ref.h / 2 };
             });
-            return { points: detected, error, foundCount, markerMap };
+            const foundCount = Object.keys(markerMap).length;
+            return { points: detected, error: foundCount < 4, foundCount, markerMap };
         }
         function calcPerspectiveTransform(src, dst) {
             if (src.length < 4 || dst.length < 4) return null;

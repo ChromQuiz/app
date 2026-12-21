@@ -83,7 +83,79 @@
         return { ok: true, number };
     }
 
-    const api = { resolveMarkerPoints, readDigitRow, decideEntryNumber, MIN_FILL_GAP, BLANK_GAP, MAX_SECOND_RATIO };
+    // 見つかったマーカー(AR.Detector の結果)から、id 0〜3 ごとに中心を1つ選ぶ。
+    // 同じ id が複数見つかったときは、いちばん大きいもの(印刷したマーカー)を使い、小さな誤検出は捨てる。
+    function pickMarkerCenters(markers, into) {
+        const best = {};
+        for (const m of markers || []) {
+            if (!(m && m.id >= 0 && m.id <= 3 && Array.isArray(m.corners) && m.corners.length === 4)) continue;
+            const area = polygonArea(m.corners);
+            if (!best[m.id] || area > best[m.id].area) best[m.id] = { area, corners: m.corners };
+        }
+        const map = into || {};
+        for (const id of Object.keys(best)) {
+            if (map[id]) continue;   // 先に見つかった(加工していない画像の)位置を優先する
+            const c = best[id].corners;
+            map[id] = { x: (c[0].x + c[1].x + c[2].x + c[3].x) / 4, y: (c[0].y + c[1].y + c[2].y + c[3].y) / 4 };
+        }
+        return map;
+    }
+
+    function polygonArea(pts) {
+        let s = 0;
+        for (let i = 0; i < pts.length; i++) {
+            const a = pts[i], b = pts[(i + 1) % pts.length];
+            s += a.x * b.y - b.x * a.y;
+        }
+        return Math.abs(s) / 2;
+    }
+
+    // 細い線を消した画像を作る(明るさの最大値フィルタのあと最小値フィルタ。グレースケールのクロージング)。
+    // 解答用紙のマーカーは、解答欄の枠線や下の欄に接して印刷されている。写真ではぼやけて枠線とつながり、
+    // 四角形として見つけられないので、radius より細い線を消してから探し直す。マーカーの太い部分は残る。
+    // image は { width, height, data(RGBA) }。同じ形の新しい画像を返す(元の画像は変えない)。
+    function closeThinLines(image, radius) {
+        const w = image.width, h = image.height, src = image.data, n = w * h;
+        const r = Math.max(1, Math.round(radius));
+        let a = new Uint8ClampedArray(n);
+        for (let i = 0; i < n; i++) a[i] = (src[i * 4] + src[i * 4 + 1] + src[i * 4 + 2]) / 3;
+        let b = new Uint8ClampedArray(n);
+        const pass = (from, to, useMax, horizontal) => {
+            const len = horizontal ? w : h, lines = horizontal ? h : w;
+            const step = horizontal ? 1 : w, lineStep = horizontal ? w : 1;
+            for (let line = 0; line < lines; line++) {
+                const base = line * lineStep;
+                for (let k = 0; k < len; k++) {
+                    const lo = Math.max(0, k - r), hi = Math.min(len - 1, k + r);
+                    let v = from[base + lo * step];
+                    for (let j = lo + 1; j <= hi; j++) {
+                        const s = from[base + j * step];
+                        if (useMax ? s > v : s < v) v = s;
+                    }
+                    to[base + k * step] = v;
+                }
+            }
+        };
+        pass(a, b, true, true); pass(b, a, true, false);
+        pass(a, b, false, true); pass(b, a, false, false);
+        const data = new Uint8ClampedArray(n * 4);
+        for (let i = 0; i < n; i++) { data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = a[i]; data[i * 4 + 3] = 255; }
+        return { width: w, height: h, data };
+    }
+
+    // 線を消すときの太さ(ミリ)。細い順に試し、4個そろったところでやめる。
+    const THIN_LINE_MM = [0.4, 0.7, 1.0];
+
+    // PDF のページを描く倍率。写真から作った PDF はページの大きさがまちまち(A4 の3倍、半分以下など)なので、
+    // 短い辺が A4 を baseScale 倍で描いたときと同じ幅になるようにそろえる。A4 の PDF では今までと同じ倍率になる。
+    function renderScaleFor(pageWidth, pageHeight, baseScale) {
+        const shortSide = Math.min(Number(pageWidth) || 0, Number(pageHeight) || 0);
+        if (!(shortSide > 0)) return baseScale;
+        const scale = baseScale * 595.28 / shortSide;
+        return Math.min(Math.max(scale, 0.2), 8);
+    }
+
+    const api = { resolveMarkerPoints, readDigitRow, decideEntryNumber, pickMarkerCenters, closeThinLines, renderScaleFor, THIN_LINE_MM, MIN_FILL_GAP, BLANK_GAP, MAX_SECOND_RATIO };
     root.CIQScanReading = api;
     if (typeof window !== 'undefined') window.CIQScanReading = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
