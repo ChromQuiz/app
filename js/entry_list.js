@@ -213,7 +213,7 @@ const params = new URLSearchParams(location.search);
             metaTd.className = 'entry-list-meta-cell';
             setInlineParts(metaTd, [e.affiliation || '', grade]);
 
-            tr.append(numberTd, timeTd, nameTd, reentryTd, affiliationTd, gradeTd, metaTd, messageTd);
+            tr.append(numberTd, timeTd, reentryTd, nameTd, affiliationTd, gradeTd, metaTd, messageTd);
             body.appendChild(tr);
         };
 
