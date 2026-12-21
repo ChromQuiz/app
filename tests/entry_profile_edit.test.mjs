@@ -136,13 +136,29 @@ describe('変更履歴のまとめ（js/entry_profile_history.js）', () => {
     expect(map.get('e2').affiliation.changes.map(r => r.id)).toEqual([3, 4]);
   });
 
-  it('一覧の「元：…」は、今の値が元の入力と違うときだけ', () => {
+  it('一覧の「元：…」は、運営が直して、今の値が参加者の入力と違うときだけ', () => {
     const map = H.summarize(rows);
     expect(H.originalNote(map.get('e1'), 'affiliation', '開成高')).toBe('元：開成高等学校');
     expect(H.originalNote(map.get('e2'), 'affiliation', '灘高')).toBe('');   // 元に戻した
-    expect(H.originalNote(map.get('e1'), 'message', 'がんばる')).toBe('元：（空欄）');
+    expect(H.originalNote(map.get('e1'), 'message', 'がんばる')).toBe('');   // 参加者が自分で変えた
     expect(H.originalNote(undefined, 'affiliation', 'x')).toBe('');
     expect(H.hasStaffEdit(map.get('e1'))).toBe(true);
+  });
+
+  it('参加者が自分で変えたあとに運営が直したら、「元」は参加者が最後に入力した値', () => {
+    const map = H.summarize([
+      { id: 1, entry_id: 'e3', field: 'entry_name', old_value: '本名', new_value: 'あだな', actor_kind: 'participant' },
+      { id: 2, entry_id: 'e3', field: 'entry_name', old_value: 'あだな', new_value: 'アダナ', actor_kind: 'staff' },
+    ]);
+    expect(H.originalNote(map.get('e3'), 'entry_name', 'アダナ')).toBe('元：あだな');
+  });
+
+  it('運営が直したあとに参加者が書き直したら、参加者の値を優先して「元」を出さない', () => {
+    const map = H.summarize([
+      { id: 1, entry_id: 'e4', field: 'entry_name', old_value: 'たろう', new_value: 'タロウ', actor_kind: 'staff' },
+      { id: 2, entry_id: 'e4', field: 'entry_name', old_value: 'タロウ', new_value: 'たろー', actor_kind: 'participant' },
+    ]);
+    expect(H.originalNote(map.get('e4'), 'entry_name', 'たろー')).toBe('');
   });
 
   it('入力の確認: 必須・文字数・学年の選択肢（今の値から変えないときは、昔の値でも通す）', () => {

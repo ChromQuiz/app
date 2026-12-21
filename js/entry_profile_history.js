@@ -3,6 +3,7 @@
 // 運営が直せるのは 4 項目（エントリーネーム・所属・学年・意気込み）。直しても、元の入力は消えない:
 //   DB のトリガーが、変わるたびに「変更前・変更後・誰が」を記録する（書き換え・削除はできない）。
 //   元の入力 = その項目の、いちばん古い記録の変更前の値。記録が無ければ、今の値が元の入力のまま。
+//   一覧の「元：…」は、運営が直したときだけ出す（参加者が自分で変えた値は、そのまま参加者の入力として扱う）。
 // ここは DOM に触れない（テストできるように、計算だけ）。
 (function (root) {
     'use strict';
@@ -44,13 +45,24 @@
         return byEntry;
     }
 
-    // 一覧のセルに「元：…」を添えるか。今の値が元の入力と違うときだけ（直したあと元に戻したなら出さない）。
+    // 一覧のセルに「元：…」を添えるか。運営が直したときだけ出し、「元」は参加者が最後に入力した値にする。
+    // 運営が直したあとに参加者が自分で書き直したら、参加者の値を優先して出さない。
+    // 直したあと元に戻した（今の値が参加者の値と同じ）ときも出さない。
     function originalNote(summary, column, currentValue) {
         const info = summary?.[column];
         if (!info) return '';
-        const original = info.original ?? '';
-        if (clean(original) === clean(currentValue)) return '';
-        return original ? `元：${original}` : '元：（空欄）';
+        let participantValue = info.original ?? '';
+        let staffEdited = false;
+        for (const row of info.changes || []) {
+            if (row.actor_kind === 'staff') {
+                staffEdited = true;
+            } else {
+                participantValue = row.new_value ?? '';
+                staffEdited = false;
+            }
+        }
+        if (!staffEdited || clean(participantValue) === clean(currentValue)) return '';
+        return clean(participantValue) ? `元：${participantValue}` : '元：（空欄）';
     }
 
     function hasStaffEdit(summary) {
