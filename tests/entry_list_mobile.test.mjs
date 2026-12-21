@@ -20,7 +20,7 @@ describe('エントリーリスト', () => {
   it('スマホでは、所属と学年を1行にまとめた欄を使う（広い画面では出さない）', () => {
     expect(js).toMatch(/setInlineParts\(metaTd, \[e\.affiliation \|\| '', grade\]\)/);
     expect(css).toMatch(/\.entry-list-meta-cell \{\s*display: none;/);
-    expect(css).toMatch(/"num name time"\s*"\.   meta meta"\s*"\.   msg  msg "/);
+    expect(css).toMatch(/"num name reentry time"\s*"\.   meta meta    meta"\s*"\.   msg  msg     msg "/);
   });
 
   it('区切りは、見出し・補足・人数を別々の要素に置く（記号でつながない）', () => {
