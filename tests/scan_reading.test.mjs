@@ -84,3 +84,57 @@ describe('decideEntryNumber', () => {
     expect(R.decideEntryNumber([row([1]), row([2])])).toMatchObject({ ok: false });
   });
 });
+
+describe('pickMarkerCenters', () => {
+  const square = (id, x, y, s) => ({ id, corners: [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }] });
+
+  it('keeps the largest marker when an id is found twice', () => {
+    const map = R.pickMarkerCenters([square(0, 500, 500, 8), square(0, 20, 20, 60), square(3, 1000, 1500, 60)]);
+    expect(map[0]).toEqual({ x: 50, y: 50 });
+    expect(map[3]).toEqual({ x: 1030, y: 1530 });
+  });
+
+  it('keeps positions already found and ignores ids outside 0-3', () => {
+    const map = R.pickMarkerCenters([square(0, 0, 0, 100), square(7, 0, 0, 100)], { 0: { x: 1, y: 2 } });
+    expect(map).toEqual({ 0: { x: 1, y: 2 } });
+  });
+});
+
+describe('closeThinLines', () => {
+  // 白地に、太さ2pxの黒い線と、20pxの黒い四角
+  function image(w, h) {
+    const data = new Uint8ClampedArray(w * h * 4).fill(255);
+    const paint = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; data[i] = data[i + 1] = data[i + 2] = 0; } };
+    paint(0, 30, w, 32);
+    paint(10, 5, 30, 25);
+    return { width: w, height: h, data };
+  }
+  const at = (img, x, y) => img.data[(y * img.width + x) * 4];
+
+  it('removes lines thinner than the radius but keeps solid areas', () => {
+    const src = image(60, 50);
+    const out = R.closeThinLines(src, 2);
+    expect(at(out, 45, 31)).toBe(255);   // 線は消える
+    expect(at(out, 20, 15)).toBe(0);     // 四角は残る
+    expect(at(out, 12, 7)).toBe(0);      // 四角の端も残る
+    expect(at(src, 45, 31)).toBe(0);     // 元の画像は変えない
+    expect(out.data.length).toBe(src.data.length);
+  });
+});
+
+describe('renderScaleFor', () => {
+  it('keeps the usual scale for A4 PDFs', () => {
+    expect(R.renderScaleFor(595.28, 841.89, 1.9)).toBeCloseTo(1.9, 5);
+  });
+
+  it('normalises photo PDFs of other sizes to the same width', () => {
+    expect(1850.7 * R.renderScaleFor(1850.7, 2665.42, 1.9)).toBeCloseTo(595.28 * 1.9, 3);
+    expect(252 * R.renderScaleFor(252, 360, 1.9)).toBeCloseTo(595.28 * 1.9, 3);
+    expect(R.renderScaleFor(842, 595, 1.9)).toBeCloseTo(1.9, 2);   // 横向きのページは短い辺でそろえる
+  });
+
+  it('falls back to the base scale for unknown sizes', () => {
+    expect(R.renderScaleFor(0, 0, 1.9)).toBe(1.9);
+    expect(R.renderScaleFor(undefined, 100, 1.9)).toBe(1.9);
+  });
+});
