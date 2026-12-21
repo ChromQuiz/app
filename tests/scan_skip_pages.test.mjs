@@ -8,7 +8,8 @@ const source = readFileSync(new URL('../js/admin_prep.js', import.meta.url), 'ut
 describe('答案PDFの読み取り: 不備のあるページ', () => {
   it('読み取れない・参加者がいない・重複のページは、止めずに飛ばす', () => {
     expect(source).not.toMatch(/throw new Error\(`ページ\$\{i\}：/);
-    expect(source).toContain("skipPage('受付番号を読み取れませんでした')");
+    expect(source).toContain('skipPage(entryReading.reason)');
+    expect(source).toContain('四隅のマーカーを読み取れませんでした');
     expect(source).toContain('の参加者が見つかりません`)');
     expect(source).toContain('と重複しています');
   });
