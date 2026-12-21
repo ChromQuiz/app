@@ -324,33 +324,72 @@
                 grid.appendChild(item);
             });
         }
+        // CSV を行と列に分ける。"…" で囲んだセルの中のカンマ・改行・"" に対応する(Excel や Google スプレッドシートの書き出し)。
+        // 先頭の BOM は外す。空の行は飛ばす。
+        function parseCsvRows(text) {
+            const source = String(text ?? '').replace(/^\uFEFF/, '');
+            const rows = [];
+            let row = [];
+            let field = '';
+            let quoted = false;
+            for (let i = 0; i < source.length; i += 1) {
+                const c = source[i];
+                if (quoted) {
+                    if (c === '"') {
+                        if (source[i + 1] === '"') { field += '"'; i += 1; } else { quoted = false; }
+                    } else {
+                        field += c;
+                    }
+                } else if (c === '"' && field.trim() === '') {
+                    field = '';
+                    quoted = true;
+                } else if (c === ',') {
+                    row.push(field); field = '';
+                } else if (c === '\n' || c === '\r') {
+                    if (c === '\r' && source[i + 1] === '\n') i += 1;
+                    row.push(field); field = '';
+                    rows.push(row); row = [];
+                } else {
+                    field += c;
+                }
+            }
+            if (field !== '' || row.length) { row.push(field); rows.push(row); }
+            return rows.filter(r => r.some(v => v.trim() !== ''));
+        }
+        // 模範解答CSVの1行を {問題番号, 解答, 別解} にする。
+        // セルの中の改行は、解答では空白1つにし、別解では「/」と同じ区切りとして扱う。
+        function parseModelAnswerCsv(text, totalQuestions, separator) {
+            const toAnswer = value => String(value ?? '').split(/\r\n|\r|\n/).map(part => part.trim()).filter(Boolean).join(' ');
+            const toAlts = value => String(value ?? '')
+                .split(/\r\n|\r|\n/)
+                .flatMap(line => line.split(separator))
+                .map(part => part.trim())
+                .filter(Boolean);
+            const result = [];
+            parseCsvRows(text).forEach((cols, idx) => {
+                const first = String(cols[0] ?? '').trim();
+                if (cols.length >= 2 && /^\d+$/.test(first)) {
+                    const q = parseInt(first, 10);
+                    if (q >= 1 && q <= totalQuestions) result.push({ q, answer: toAnswer(cols[1]), altAnswers: toAlts(cols[2]) });
+                } else if (idx < totalQuestions) {
+                    result.push({ q: idx + 1, answer: toAnswer(cols[0]), altAnswers: toAlts(cols[1]) });
+                }
+            });
+            return result;
+        }
         function loadCSV() {
             const file = document.getElementById('csv-file').files[0];
             if (!file) return;
             const reader = new FileReader();
             reader.onload = async e => {
-                const lines = e.target.result.split('\n').filter(l => l.trim());
+                const parsed = parseModelAnswerCsv(e.target.result, totalQuestions, MODEL_ALT_SEPARATOR);
                 modelAnswers = makeEmptyModelAnswers(totalQuestions);
-                lines.forEach((line, idx) => {
-                    const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
-                    // 3列目が別解。セル内は「/」区切り(区切りにカンマは使えない)。
-                    const buildEntry = (answer, altCell) => ({
-                        answer: String(answer || '').trim(),
-                        altAnswers: String(altCell || '')
-                            .split(MODEL_ALT_SEPARATOR)
-                            .map(part => part.trim())
-                            .filter(Boolean),
-                    });
-                    if (cols.length >= 2 && !isNaN(parseInt(cols[0]))) {
-                        const q = parseInt(cols[0]);
-                        if (q >= 1 && q <= totalQuestions) modelAnswers[q - 1] = buildEntry(cols[1], cols[2]);
-                    } else if (idx < totalQuestions) {
-                        modelAnswers[idx] = buildEntry(cols[0], cols[1]);
-                    }
+                parsed.forEach(({ q, answer, altAnswers }) => {
+                    modelAnswers[q - 1] = { answer, altAnswers };
                 });
                 renderModelGrid();
-                showAdminToast(`${lines.length}件読み込み中…`, 'info');
-                if (await saveModelAnswers()) showAdminToast(`${lines.length}件の模範解答を保存しました。`, 'success');
+                showAdminToast(`${parsed.length}件読み込み中…`, 'info');
+                if (await saveModelAnswers()) showAdminToast(`${parsed.length}件の模範解答を保存しました。`, 'success');
             };
             reader.readAsText(file, 'UTF-8');
         }
