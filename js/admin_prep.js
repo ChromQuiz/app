@@ -448,7 +448,8 @@
                     setProgressClass(overlayBar, (i / total) * 100);
 
                     const page = await pdfDoc.getPage(i);
-                    const viewport = page.getViewport({ scale: scanConfig.scale || 1.8 });
+                    const pageSize = page.getViewport({ scale: 1 });
+                    const viewport = page.getViewport({ scale: CIQScanReading.renderScaleFor(pageSize.width, pageSize.height, scanConfig.scale || 1.8) });
                     workCanvas.width = viewport.width; workCanvas.height = viewport.height;
                     workCtx.fillStyle = '#ffffff'; workCtx.fillRect(0, 0, workCanvas.width, workCanvas.height);
                     stepStartedAt = performance.now();
@@ -482,17 +483,28 @@
                     addMs(perfStats, 'pageDetectMs', stepStartedAt);
 
 
-                    const transform = calcPerspectiveTransform(scanConfig.tombo.map(r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })), detectedResult.points);
-                    const entryNumber = readEntryNumber(scanConfig.markCells.map(cell => transformRegion(cell, transform)));
                     // 1ページの不備で全ページをやり直しにしない。飛ばして残りを保存し、最後に一覧で知らせる。
                     const skipPage = (reason) => {
                         skippedPages.push({ page: i, reason });
                         page.cleanup?.();
                     };
-                    if (!Number.isInteger(entryNumber) || entryNumber <= 0) {
-                        skipPage('受付番号を読み取れませんでした');
+                    // 四隅のマーカーは3個以上要る(3個なら残りを補う)。2個以下では位置が決まらないので、推測で読まない。
+                    const markerPoints = CIQScanReading.resolveMarkerPoints(detectedResult.markerMap);
+                    if (!markerPoints.ok) {
+                        skipPage(`四隅のマーカーを読み取れませんでした(見つかったのは${markerPoints.foundCount}個)`);
                         continue;
                     }
+                    const transform = calcPerspectiveTransform(scanConfig.tombo.map(r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })), markerPoints.points);
+                    if (!transform) {
+                        skipPage('四隅のマーカーの位置から、用紙の向きを決められませんでした');
+                        continue;
+                    }
+                    const entryReading = readEntryNumber(scanConfig.markCells, transform);
+                    if (!entryReading.ok) {
+                        skipPage(entryReading.reason);
+                        continue;
+                    }
+                    const entryNumber = entryReading.number;
                     if (!entryByNumber.has(Number(entryNumber))) {
                         skipPage(`受付番号 ${padNum(entryNumber)} の参加者が見つかりません`);
                         continue;
@@ -622,17 +634,24 @@
             }
         }
 
+        // 四隅のマーカーを探す。まず画像のまま探し、4個そろわなければ、細い線(解答欄の枠線)を消した画像で探し直す。
         function detectTombo(refTombo) {
             if (typeof AR === 'undefined') return { points: refTombo.map(r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })), error: true, foundCount: 0, markerMap: {} };
             const imageData = workCtx.getImageData(0, 0, workCanvas.width, workCanvas.height);
-            const markers = new AR.Detector().detect(imageData);
-            const detected = [], markerMap = {}; let error = false, foundCount = 0;
-            [0, 1, 2, 3].forEach((id, i) => {
-                const m = markers.find(m => m.id === id);
-                if (m) { let sx = 0, sy = 0; m.corners.forEach(c => { sx += c.x; sy += c.y }); const pt = { x: sx / 4, y: sy / 4 }; detected.push(pt); markerMap[id] = pt; foundCount++; }
-                else { const ref = refTombo[i] || refTombo[0]; detected.push({ x: ref.x + ref.w / 2, y: ref.y + ref.h / 2 }); error = true; }
+            const markerMap = CIQScanReading.pickMarkerCenters(new AR.Detector().detect(imageData));
+            const pxPerMm = Math.min(workCanvas.width, workCanvas.height) / 210;
+            for (const mm of CIQScanReading.THIN_LINE_MM) {
+                if (Object.keys(markerMap).length === 4) break;
+                const cleaned = CIQScanReading.closeThinLines(imageData, pxPerMm * mm / 2);
+                CIQScanReading.pickMarkerCenters(new AR.Detector().detect(cleaned), markerMap);
+            }
+            const detected = [0, 1, 2, 3].map((id, i) => {
+                if (markerMap[id]) return markerMap[id];
+                const ref = refTombo[i] || refTombo[0];
+                return { x: ref.x + ref.w / 2, y: ref.y + ref.h / 2 };
             });
-            return { points: detected, error, foundCount, markerMap };
+            const foundCount = Object.keys(markerMap).length;
+            return { points: detected, error: foundCount < 4, foundCount, markerMap };
         }
         function calcPerspectiveTransform(src, dst) {
             if (src.length < 4 || dst.length < 4) return null;
@@ -649,6 +668,18 @@
         }
         function transformPoint(x, y, t) { if (!t) return { x, y }; const d = t.h20 * x + t.h21 * y + 1; return { x: (t.h00 * x + t.h01 * y + t.h02) / d, y: (t.h10 * x + t.h11 * y + t.h12) / d }; }
         function transformRegion(r, t) { const tl = transformPoint(r.x, r.y, t), br = transformPoint(r.x + r.w, r.y + r.h, t); return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y, row: r.row, col: r.col }; }
-        function readEntryNumber(markCells) { const rows = [[], [], []]; markCells.forEach(c => { if (c.row === undefined) return; rows[c.row].push({ col: c.col, darkness: getMeanDarkness(c) }); }); return rows.map(r => { if (!r.length) return 0; return [...r].sort((a, b) => b.darkness - a.darkness)[0].col; }).reduce((a, d, i) => a + d * Math.pow(10, 2 - i), 0); }
+        // マーク1つの濃さは、変換した中心のまわりの内側(縁の線を除く)で測る。紙が傾いていても、中心は正しい位置に来る。
+        function markCellSampleRegion(cell, t) {
+            const c = transformPoint(cell.x + cell.w / 2, cell.y + cell.h / 2, t);
+            const right = transformPoint(cell.x + cell.w, cell.y + cell.h / 2, t), left = transformPoint(cell.x, cell.y + cell.h / 2, t);
+            const bottom = transformPoint(cell.x + cell.w / 2, cell.y + cell.h, t), top = transformPoint(cell.x + cell.w / 2, cell.y, t);
+            const w = Math.hypot(right.x - left.x, right.y - left.y) * 0.6, h = Math.hypot(bottom.x - top.x, bottom.y - top.y) * 0.6;
+            return { x: c.x - w / 2, y: c.y - h / 2, w, h };
+        }
+        function readEntryNumber(markCells, t) {
+            const rows = [[], [], []];
+            markCells.forEach(c => { if (c.row === undefined) return; rows[c.row][c.col] = getMeanDarkness(markCellSampleRegion(c, t)); });
+            return CIQScanReading.decideEntryNumber(rows);
+        }
         function getMeanDarkness(r) { const x = Math.round(Math.max(0, r.x)), y = Math.round(Math.max(0, r.y)), w = Math.max(1, Math.round(Math.min(r.w, workCanvas.width - x))), h = Math.max(1, Math.round(Math.min(r.h, workCanvas.height - y))); const d = workCtx.getImageData(x, y, w, h); let t = 0; for (let i = 0; i < d.data.length; i += 4)t += (255 - (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3); return t / (d.data.length / 4); }
         // 答案一覧

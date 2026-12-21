@@ -64,8 +64,9 @@
             await ensureJsPdfLoaded();
             if (!window.CV) await loadAdminScriptOnce('js/cv.js');
             if (!window.AR) await loadAdminScriptOnce('js/aruco.js');
+            if (!window.CIQScanReading) await loadAdminScriptOnce('js/scan_reading.js?v=2');
             if (typeof window.generatePDF !== 'function' || typeof window.loadAnswers !== 'function') {
-                await loadAdminScriptOnce('js/admin_prep.js?v=39');
+                await loadAdminScriptOnce('js/admin_prep.js?v=41');
             }
         }
 
