@@ -82,7 +82,7 @@ describe('開いたときは未確定の先頭が選ばれる', () => {
   it('採点ページも同じ考え方で初期選択している', () => {
     const fn = sliceFn(questionSrc, 'setInitialSelectionToFirstUnscored');
     expect(fn).toMatch(/findIndex\(card => myScores\[card\.entryId\] === null\)/);
-    expect(fn).toMatch(/firstUnscoredIndex >= 0 \? firstUnscoredIndex : 0/);
+    expect(fn).toMatch(/firstUnscoredIndex >= 0 \? firstUnscoredIndex : fallbackIndex/);
   });
 
   it('判定後の送りは両ページとも単純に次のカードへ', () => {

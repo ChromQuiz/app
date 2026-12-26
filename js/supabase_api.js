@@ -919,10 +919,12 @@ const CIQSupabaseAPI = {
         };
     },
 
-    normalizeCellsForSave(cells, pageWidth, cellGeneration = null) {
+    normalizeCellsForSave(cells, pageWidth, cellGeneration = null, blankCells = null) {
         return {
             regions: cells || {},
             pageWidth: pageWidth || null,
+            // 空欄と判定した解答欄(js/blank_detector.js)。判定していない用紙は null = 空欄なしとして扱う
+            blankCells: blankCells || null,
             cellGeneration: cellGeneration || this.createEmptyCellGeneration('not_started'),
         };
     },
@@ -1051,7 +1053,7 @@ const CIQSupabaseAPI = {
                 project_id: projectId,
                 entry_id: record.entryId,
                 storage_path: record.storagePath,
-                cells: this.normalizeCellsForSave(record.cells, record.pageWidth, record.cellGeneration),
+                cells: this.normalizeCellsForSave(record.cells, record.pageWidth, record.cellGeneration, record.blankCells),
             }));
         if (!rows.length) return [];
 
@@ -1314,6 +1316,7 @@ const CIQSupabaseAPI = {
                         cellStatus: row.cell_status || null,
                         cellPath: row.cell_path || null,
                         cellGenerationVersion: row.cell_generation_version || null,
+                        isBlank: row.is_blank === true,
                     };
                 })
                 .filter(card => card.entryId && card.entryNumber);
@@ -1341,6 +1344,7 @@ const CIQSupabaseAPI = {
                 cellStatus,
                 cellPath: cellStatus === 'ready' ? this.getAnswerCellPath(projectId, entryNumber, questionNumber) : null,
                 cellGenerationVersion: page.cells?.cellGeneration?.version || null,
+                isBlank: (page.cells?.blankCells?.questions || []).includes(`q${questionNumber}`),
             };
         });
         return cards.filter(card => card.entryId && card.entryNumber).sort((a, b) => a.entryNumber - b.entryNumber);
@@ -1685,6 +1689,30 @@ const CIQSupabaseAPI = {
         return data;
     },
 
+    // 空欄と判定された答案の、元の問題ごとの件数と、自分が判定した件数。空欄のない問題は入らない
+    async listBlankSummary(projectId) {
+        const { data, error } = await this.client()
+            .rpc('list_blank_summary', { p_project_id: projectId });
+        if (error) throw error;
+        return (data || []).map(row => ({
+            questionNumber: Number(row.question_number),
+            blankCount: Number(row.blank_count),
+            myVoted: Number(row.my_voted),
+        }));
+    },
+
+    // 空欄のうち、自分がまだ判定していないものに、まとめて不正解を付ける(すでに付けた判定は変わらない)
+    async setBlankVotesWrong(projectId, questionNumber, entryIds) {
+        const { data, error } = await this.client()
+            .rpc('set_blank_votes_wrong', {
+                p_project_id: projectId,
+                p_question_number: questionNumber,
+                p_entry_ids: entryIds,
+            });
+        if (error) throw error;
+        return Number(data || 0);
+    },
+
     async listQuestionScorers(projectId) {
         const { data, error } = await this.client()
             .from('question_scorers')
@@ -1725,11 +1753,16 @@ const CIQSupabaseAPI = {
         const currentMemberId = options.currentMemberId
             || (await this.getCurrentProjectMember(projectId).catch(() => null))?.id
             || '';
-        const rows = await this.listQuestionScorers(projectId);
+        const [rows, blanks] = await Promise.all([
+            this.listQuestionScorers(projectId),
+            this.listBlankSummary(projectId).catch(() => []),
+        ]);
+        // 空欄の答案があれば、最後の問題の後に「空欄」(問題数 + 1 番の枠)がある
+        const lastSlot = totalQuestions + (blanks.length ? 1 : 0);
 
         let mineQ = 0;
         let availableQ = 0;
-        for (let q = 1; q <= totalQuestions; q++) {
+        for (let q = 1; q <= lastSlot; q++) {
             if (q === excludeQuestionNumber) continue;
             const qRows = rows.filter(row => Number(row.question_number) === q);
             const scorerIds = qRows.map(row => row.scorer_member_id);
@@ -1746,6 +1779,7 @@ const CIQSupabaseAPI = {
         const questionNumber = mineQ || availableQ || 0;
         return {
             questionNumber,
+            isBlankSlot: questionNumber > totalQuestions,
             reason: mineQ ? 'mine' : questionNumber ? 'available' : 'none',
             currentMemberId,
         };
@@ -1802,6 +1836,7 @@ const CIQSupabaseAPI = {
             joinedScorers: Number(row.joined_scorers),
             completedScorers: Number(row.completed_scorers),
             unresolvedConflicts: Number(row.unresolved_conflicts),
+            unresolvedBlanks: Number(row.unresolved_blanks || 0),
             confirmed: row.confirmed === true,
         }));
     },

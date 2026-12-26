@@ -15,6 +15,7 @@ Supabase migrations in `supabase/migrations/` are the source of truth for schema
 - Storage bucket `site-card`: the one public image (`card.jpg`) used as `og:image` on public pages. Readable by anyone; only active owners/admins of any project can overwrite it (no delete). Migration `202611060001_site_card_image.sql`.
 - Storage bucket `project-icon`: public per-project tab icon (`<project_id>/icon.png`, PNG, 1 MB). Only that project's active owners/admins can write or delete it. Participant pages (`entry`, `entry_list`, `my`, `terms`) swap the favicon via `js/project_icon.js`. Migration `202611060002_project_icon.sql`.
 - scoring tables: question scorers, score votes, final results, and conflict resolution.
+- blank answers (migration `202612260001_blank_answers.sql`): the browser stores the cells it judged blank in `answer_pages.cells.blankCells` (`{ version, questions: ["q3", …] }`); a page without it has no blanks. Blank cells are left out of normal scoring and scored together in one extra slot, `question_scorers.question_number = question_count + 1`, with the same required number of scorers. Votes and final results are still stored under the original question number. `scoring_slot()` decides which slot a cell belongs to; `list_blank_summary` and `set_blank_votes_wrong` serve the blank screen; `question_confirmation_rows` keeps a question unconfirmed while it has unresolved blanks. `question_count` cannot change while the extra slot has scorers.
 
 ## Change Rules
 
