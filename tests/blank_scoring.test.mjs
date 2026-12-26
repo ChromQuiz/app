@@ -202,6 +202,12 @@ describe('「空欄」のページ', () => {
     expect(plan([row('a', true), row('b', true), row('c', false)], ['1:a', '1:c'])).toEqual({ writtenIds: ['a'], blankIds: [] });
   });
 
+  it('スマートフォンでは、見分けるボタンと決めるボタンを、下に固定する', () => {
+    const page = read('blank.html');
+    for (const id of ['blank-empty-btn', 'blank-written-btn', 'blank-decide-btn']) expect(page).toContain(`id="${id}"`);
+    expect(blank).toMatch(/getElementById\('blank-decide-btn'\)\.addEventListener\('click', \(\) => \{\s*if \(rows\[selectedIndex\]\) saveQuestion/);
+  });
+
   it('管理者だけが開け、ほかの採点者の判定は出さない', () => {
     expect(blank).toMatch(/requireAuth\(\{ requireAdmin: true \}\)/);
     expect(blank).not.toMatch(/votes/);

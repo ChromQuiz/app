@@ -3042,9 +3042,38 @@ body.page-conflict .conflict-section .conflict-grid {
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
-@media (max-width: 700px) {
-  .blank-section-actions .btn {
-    width: 100%;
+.blank-action-bar .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+@media (min-width: 769px) {
+  .blank-action-bar {
+    display: none;
+  }
+}
+
+/* スマートフォンでは、決めるボタンを画面の下に固定し、いつも見えるようにする */
+@media (max-width: 768px) {
+  .blank-section-actions {
+    display: none;
+  }
+
+  .blank-action-bar {
+    flex-wrap: wrap;
+  }
+
+  .blank-action-bar .btn {
+    flex: 1 1 40%;
+    max-width: none;
+  }
+
+  .blank-action-bar .blank-decide-btn {
+    flex-basis: 100%;
+  }
+
+  .blank-sections {
+    padding-bottom: calc(180px + env(safe-area-inset-bottom));
   }
 }
 
