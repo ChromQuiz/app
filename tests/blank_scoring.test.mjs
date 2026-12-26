@@ -88,7 +88,7 @@ describe('データベースの権限', () => {
 
 describe('次の問題へ進むカード', () => {
   // question.js から goToNextQuestion を取り出し、保存中の判定・未採点・完了の順序を確かめる
-  const run = async ({ scores, inFlight = [], completed = false }) => {
+  const run = async ({ scores, inFlight = [], completed = false, ready = true }) => {
     const calls = [];
     const body = extract(question, 'async function goToNextQuestion()');
     const deps = {
@@ -98,7 +98,7 @@ describe('次の問題へ進むカード', () => {
       selectCard: index => calls.push(`select ${index}`),
       CIQSupabaseAPI: { completeQuestionScoring: async () => { calls.push('complete'); } },
       navigateToNextScoringQuestion: async () => { calls.push('next'); },
-      showToast: () => calls.push('toast'), errorDetail: String, projectId: 'p', slotQuestion: 1, isBlankMode: false,
+      showToast: () => calls.push('toast'), errorDetail: String, projectId: 'p', slotQuestion: 1, isBlankMode: false, scoringReady: ready,
     };
     await new Function(...Object.keys(deps), 'isCompleted', `let nextQuestionBusy = false; ${body}; return goToNextQuestion();`)(...Object.values(deps), completed);
     return calls;

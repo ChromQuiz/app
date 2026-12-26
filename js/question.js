@@ -32,6 +32,9 @@ let lastRenderMetrics = null;
 let totalQuestions = 100;
 let requiredScorers = 3;
 let hasSetInitialSelection = false;
+// 自分の判定を読み込み、カードを並べ終えるまで false。それまでは、連打やキー操作を受け付けない
+// (受け付けると、見ていない答案に判定が付いたり、未採点を数えられないまま完了にできたりする)
+let scoringReady = false;
 
 document.getElementById('q-badge').textContent = isBlankMode ? '空欄' : `${currentQ}問`;
 
@@ -654,6 +657,9 @@ async function init() {
 }
 
 async function refreshVotes() {
+    // 読み込みを始めたあとに保存した判定は、届いた一覧に入っていないことがある。その答案は、手元の判定を残す
+    const marksAtStart = new Map(latestMarks);
+    const pendingAtStart = new Set(Object.keys(pendingWrites));
     const votes = await CIQSupabaseAPI.listMyQuestionScoreVotes(projectId, currentQ, currentMemberId);
     const myVoteByEntry = new Map();
     for (const vote of votes) {
@@ -663,6 +669,10 @@ async function refreshVotes() {
     for (const card of answerCards) {
         if (pendingWrites[card.entryId] !== undefined) {
             nextScores[card.entryId] = pendingWrites[card.entryId];
+            continue;
+        }
+        if (pendingAtStart.has(card.entryId) || latestMarks.get(card.entryId) !== marksAtStart.get(card.entryId)) {
+            nextScores[card.entryId] = myScores[card.entryId] || null;
             continue;
         }
         const vote = myVoteByEntry.get(card.entryId);
@@ -675,6 +685,7 @@ async function refreshVotes() {
     myScores = nextScores;
     setInitialSelectionToFirstUnscored();
     renderGrid();
+    scoringReady = true;
 }
 
 function renderGrid() {
@@ -685,7 +696,7 @@ function renderGrid() {
     const total = answerCards.length;
     let done = 0;
     for (const card of answerCards) {
-        if (myScores[card.entryId] !== null) done++;
+        if (myScores[card.entryId]) done++;
     }
     updateProgressText(done, total);
     updateBlankNav();
@@ -739,7 +750,7 @@ function createNextQuestionCard() {
 }
 
 function updateNextQuestionCard(card) {
-    const remaining = answerCards.filter(item => myScores[item.entryId] === null).length;
+    const remaining = answerCards.filter(item => !myScores[item.entryId]).length;
     const selected = isNextCardSelected();
     card.className = `answer-card next-question-card ${remaining ? 'has-remaining' : ''} ${selected ? 'selected' : ''}`;
     card.setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -750,12 +761,12 @@ function updateNextQuestionCard(card) {
 }
 
 async function goToNextQuestion() {
-    if (nextQuestionBusy) return;
+    if (!scoringReady || nextQuestionBusy) return;
     nextQuestionBusy = true;
     try {
         // 押したばかりの判定を保存し終えてから、完了にする(保存に失敗した答案は、未採点に戻っている)
         await Promise.all(inFlightMarks);
-        const firstUnscored = answerCards.findIndex(card => myScores[card.entryId] === null);
+        const firstUnscored = answerCards.findIndex(card => !myScores[card.entryId]);
         if (firstUnscored >= 0 && !isCompleted) {
             selectCard(firstUnscored, { focus: true });
             return;
@@ -770,6 +781,12 @@ async function goToNextQuestion() {
         }
         await navigateToNextScoringQuestion({ excludeCurrent: true });
     } catch (e) {
+        if (String(e?.message || '').includes('まだ採点していない答案')) {
+            // 開いている間に答案が増えた・枠が解放されたなど。画面が古いので、読み込み直して未採点の答案から続ける
+            showToast('まだ採点していない答案があります。読み込み直します。', 'info', 6000);
+            setTimeout(() => location.reload(), 1500);
+            return;
+        }
         showToast('採点を完了できませんでした。（詳細：' + errorDetail(e) + '）', 'error');
     } finally {
         nextQuestionBusy = false;
@@ -909,6 +926,15 @@ function selectCard(idx, options = {}) {
     scrollToSelected();
 }
 
+// 選択中の答案に判定を付けて、次のカードへ移る。判定を受け付けられないときは、選択も動かさない
+function markSelected(status) {
+    const cardData = answerCards[selectedIndex];
+    if (!cardData || !scoringReady || nextQuestionBusy) return false;
+    mark(cardData.entryId, status);
+    advanceSelection();
+    return true;
+}
+
 function advanceSelection() {
     if (selectedIndex < gridItemCount() - 1) selectCard(selectedIndex + 1);
 }
@@ -953,17 +979,12 @@ function scrollElementIntoScoringViewport(element, options = {}) {
 }
 
 function scoreSelected(status) {
-    if (answerCards.length === 0) return;
-    const cardData = answerCards[selectedIndex];
-    if (!cardData) return;
-    const cards = document.querySelectorAll('.answer-card');
-    const card = cards[selectedIndex];
+    const card = document.querySelectorAll('.answer-card')[selectedIndex];
+    if (!markSelected(status)) return;
     if (card) {
         card.classList.add('score-pop');
         setTimeout(() => card.classList.remove('score-pop'), 150);
     }
-    mark(cardData.entryId, status);
-    advanceSelection();
 }
 
 document.getElementById('question-back-btn')?.addEventListener('click', () => {
@@ -976,29 +997,18 @@ document.getElementById('score-wrong-btn')?.addEventListener('click', () => scor
 document.getElementById('score-hold-btn')?.addEventListener('click', () => scoreSelected('hold'));
 
 document.addEventListener('keydown', (e) => {
-    if (answerCards.length === 0) return;
+    if (!scoringReady || answerCards.length === 0) return;
     const key = e.key;
     if (key === 'm' || key === 'M') {
         e.preventDefault();
-        const cardData = answerCards[selectedIndex];
-        if (cardData) {
-            mark(cardData.entryId, 'correct');
-            advanceSelection();
-        }
+        // 押しっぱなしの繰り返しでは、判定を付けない(見ていない答案まで進んでしまうため)
+        if (!e.repeat) markSelected('correct');
     } else if (key === 'x' || key === 'X') {
         e.preventDefault();
-        const cardData = answerCards[selectedIndex];
-        if (cardData) {
-            mark(cardData.entryId, 'wrong');
-            advanceSelection();
-        }
+        if (!e.repeat) markSelected('wrong');
     } else if (key === 'h' || key === 'H') {
         e.preventDefault();
-        const cardData = answerCards[selectedIndex];
-        if (cardData) {
-            mark(cardData.entryId, 'hold');
-            advanceSelection();
-        }
+        if (!e.repeat) markSelected('hold');
     } else if (key === 'ArrowRight') {
         e.preventDefault();
         selectCard(selectedIndex + 1, { focus: true });
