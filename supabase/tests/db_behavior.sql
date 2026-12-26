@@ -358,6 +358,17 @@ select pg_temp.chk('S2 の判定を付ける', pg_temp.err($$select * from publi
   and pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E3'), 'wrong')$$) = 'OK'
   and pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct')$$) = 'OK');
 reset role;
+-- 未採点が残っている間は、完了にできない(受付済みの人の答案 E3 の判定を、一時的に消して確かめる)
+create temp table held_vote as select * from public.score_votes where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E3') and scorer_member_id = pg_temp.mid('S1');
+delete from public.score_votes where id in (select id from held_vote);
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1
+select pg_temp.chk('DB-08 自分の未採点の答案が残っていると、完了にできない',
+  pg_temp.err($$select * from public.complete_question_scoring('zz-t', 1)$$) like '%まだ採点していない答案%',
+  pg_temp.err($$select * from public.complete_question_scoring('zz-t', 1)$$));
+reset role;
+select pg_temp.chk('DB-08 …枠は未完了のまま',
+  (select completed_at is null from public.question_scorers where project_id='zz-t' and question_number=1 and scorer_member_id = pg_temp.mid('S1')));
+insert into public.score_votes select * from held_vote;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1 が先に完了
 create temp table c1 as select * from public.complete_question_scoring('zz-t', 1);
 reset role;
