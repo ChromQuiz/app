@@ -4,7 +4,18 @@ const auth = requireAuth();
 const { projectId } = auth || {};
 if (!auth) throw new Error('auth');
 
-const currentQ = parseInt(localStorage.getItem('current_q') || '1', 10);
+// ?blank=N のとき、「空欄」の採点。空欄と判定された答案を、元の問題ごとに1画面ずつ採点する(番号なしは、続きから)。
+// 採点の枠は「問題数 + 1」番(slotQuestion)、判定は元の問題番号(currentQ)で保存する。
+const blankParam = new URLSearchParams(location.search).get('blank');
+const isBlankMode = blankParam !== null;
+let currentQ = isBlankMode ? (parseInt(blankParam, 10) || 0) : parseInt(localStorage.getItem('current_q') || '1', 10);
+let slotQuestion = currentQ;
+let blankSummary = [];
+let blankNavBusy = false;
+let nextQuestionBusy = false;
+const inFlightMarks = new Set();
+const latestMarks = new Map();   // 答案ごとの、最後に押した判定の目印
+const voteWrites = new Map();    // 答案ごとの、保存の順番待ち
 let currentMemberId = '';
 let answerCards = [];
 let myScores = {};
@@ -22,7 +33,7 @@ let totalQuestions = 100;
 let requiredScorers = 3;
 let hasSetInitialSelection = false;
 
-document.getElementById('q-badge').textContent = `${currentQ}問`;
+document.getElementById('q-badge').textContent = isBlankMode ? '空欄' : `${currentQ}問`;
 
 // limit 本を常に動かす（遅い1本に、同じまとまりの残りが待たされない）
 async function runLimited(items, limit, task) {
@@ -69,13 +80,17 @@ async function navigateToNextScoringQuestion(options = {}) {
         totalQuestions,
         requiredScorers,
         currentMemberId,
-        excludeQuestionNumber: options.excludeCurrent ? currentQ : 0,
+        excludeQuestionNumber: options.excludeCurrent ? slotQuestion : 0,
     }).catch(error => {
         console.warn('次の採点問題の取得に失敗:', error);
         return null;
     });
     if (next?.questionNumber > 0) {
         if (options.notice) showToast(options.notice, 'info');
+        if (next.isBlankSlot) {
+            location.href = 'question.html?blank';
+            return true;
+        }
         localStorage.setItem('current_q', String(next.questionNumber));
         location.href = 'question.html';
         return true;
@@ -199,7 +214,9 @@ function updateAnswerCardClass(card, result, isSelected) {
 function setInitialSelectionToFirstUnscored() {
     if (hasSetInitialSelection || !answerCards.length) return;
     const firstUnscoredIndex = answerCards.findIndex(card => myScores[card.entryId] === null);
-    selectedIndex = firstUnscoredIndex >= 0 ? firstUnscoredIndex : 0;
+    // 全部判定してから離れた問題を開き直したときは、次の問題へ進むカードから始める
+    const fallbackIndex = isBlankMode || isCompleted ? 0 : answerCards.length;
+    selectedIndex = firstUnscoredIndex >= 0 ? firstUnscoredIndex : fallbackIndex;
     hasSetInitialSelection = true;
 }
 
@@ -516,7 +533,8 @@ async function init() {
         const startedAt = performance.now();
         let stepStartedAt = performance.now();
         const projectPromise = CIQSupabaseAPI.getProject(projectId).catch(() => null);
-        const joined = await CIQSupabaseAPI.joinQuestionScorer(projectId, currentQ);
+        if (isBlankMode && !(await prepareBlankMode(projectPromise))) return;
+        const joined = await CIQSupabaseAPI.joinQuestionScorer(projectId, slotQuestion);
         const joinMs = roundMs(performance.now() - stepStartedAt);
         currentMemberId = joined.scorer_member_id;
         isCompleted = Boolean(joined.completed_at);
@@ -537,7 +555,9 @@ async function init() {
         })();
         const [answerResult, cardsResult] = await Promise.all([answerTextPromise, cardsPromise]);
         const modelAnswer = answerResult.value;
-        const cards = cardsResult.value;
+        // 通常の採点では空欄を除き、「空欄」では空欄だけを出す
+        const cards = cardsResult.value.filter(card => card.isBlank === isBlankMode);
+        const hasOnlyBlanks = !isBlankMode && !cards.length && cardsResult.value.length > 0;
         const dataMs = Math.max(answerResult.ms, cardsResult.ms);
 
         renderModelAnswer(modelAnswer);
@@ -547,6 +567,16 @@ async function init() {
             questionNumber: currentQ,
         })));
 
+        if (hasOnlyBlanks) {
+            // 全員が空欄の問題は、判定するものがない。そのまま完了にして、次へ進む
+            setAnswerGridMessage('この問題の答案は、すべて空欄です', 'inbox');
+            if (!isCompleted) {
+                isCompleted = true;
+                await CIQSupabaseAPI.completeQuestionScoring(projectId, slotQuestion);
+                await navigateToNextScoringQuestion({ excludeCurrent: true });
+            }
+            return;
+        }
         if (answerCards.length === 0) {
             setAnswerGridMessage('答案データがありません', 'inbox');
             return;
@@ -640,13 +670,12 @@ async function refreshVotes() {
     myScores = nextScores;
     setInitialSelectionToFirstUnscored();
     renderGrid();
-    checkAutoCompletion();
 }
 
 function renderGrid() {
     const renderStartedAt = performance.now();
     const grid = document.getElementById('answer-grid');
-    if (selectedIndex >= answerCards.length) selectedIndex = Math.max(0, answerCards.length - 1);
+    if (selectedIndex >= gridItemCount()) selectedIndex = Math.max(0, gridItemCount() - 1);
 
     const total = answerCards.length;
     let done = 0;
@@ -654,14 +683,16 @@ function renderGrid() {
         if (myScores[card.entryId] !== null) done++;
     }
     updateProgressText(done, total);
+    updateBlankNav();
 
     let createdCards = false;
-    if (grid.children.length === answerCards.length && grid.children[0]?.className?.includes('answer-card')) {
+    if (grid.children.length === gridItemCount() && grid.children[0]?.className?.includes('answer-card')) {
         answerCards.forEach((cardData, idx) => {
             const myScore = myScores[cardData.entryId];
             const card = grid.children[idx];
             updateAnswerCardClass(card, myScore, idx === selectedIndex);
         });
+        if (!isBlankMode) updateNextQuestionCard(grid.lastElementChild);
     } else {
         createdCards = true;
         grid.textContent = '';
@@ -669,6 +700,8 @@ function renderGrid() {
         answerCards.forEach((cardData, idx) => {
             fragment.appendChild(createAnswerCard(cardData, idx));
         });
+        if (!isBlankMode) fragment.appendChild(createNextQuestionCard());
+        grid.classList.toggle('has-next-card', !isBlankMode);
         grid.appendChild(fragment);
     }
 
@@ -681,6 +714,58 @@ function renderGrid() {
     };
 }
 
+// ---- 次の問題へ進むカード(通常の採点だけ) ----
+// 最後の答案の後ろに置く。最後の判定を間違えても直せるよう、完了にするのは、このカードで Enter を押すか、カードを押したとき。
+function gridItemCount() {
+    return answerCards.length + (isBlankMode || !answerCards.length ? 0 : 1);
+}
+
+function isNextCardSelected() {
+    return !isBlankMode && answerCards.length > 0 && selectedIndex === answerCards.length;
+}
+
+function createNextQuestionCard() {
+    const card = document.createElement('div');
+    card.setAttribute('role', 'gridcell');
+    updateNextQuestionCard(card);
+    card.addEventListener('click', goToNextQuestion);
+    card.addEventListener('focus', () => selectCard(answerCards.length));
+    return card;
+}
+
+function updateNextQuestionCard(card) {
+    const remaining = answerCards.filter(item => myScores[item.entryId] === null).length;
+    const selected = isNextCardSelected();
+    card.className = `answer-card next-question-card ${remaining ? 'has-remaining' : ''} ${selected ? 'selected' : ''}`;
+    card.setAttribute('aria-selected', selected ? 'true' : 'false');
+    card.tabIndex = selected ? 0 : -1;
+    const label = remaining ? `未採点 ${remaining}件` : '次の問題へ';
+    if (card.textContent !== label) card.textContent = label;
+}
+
+async function goToNextQuestion() {
+    if (nextQuestionBusy) return;
+    nextQuestionBusy = true;
+    try {
+        // 押したばかりの判定を保存し終えてから、完了にする(保存に失敗した答案は、未採点に戻っている)
+        await Promise.all(inFlightMarks);
+        const firstUnscored = answerCards.findIndex(card => myScores[card.entryId] === null);
+        if (firstUnscored >= 0 && !isCompleted) {
+            selectCard(firstUnscored, { focus: true });
+            return;
+        }
+        if (!isCompleted) {
+            await CIQSupabaseAPI.completeQuestionScoring(projectId, slotQuestion);
+            isCompleted = true;
+        }
+        await navigateToNextScoringQuestion({ excludeCurrent: true });
+    } catch (e) {
+        showToast('採点を完了できませんでした。（詳細：' + errorDetail(e) + '）', 'error');
+    } finally {
+        nextQuestionBusy = false;
+    }
+}
+
 function updateProgressText(done, total) {
     const progress = document.getElementById('progress-text');
     if (!progress) return;
@@ -690,30 +775,149 @@ function updateProgressText(done, total) {
 
 const COMPLETED_NOTICE = 'この問題は採点を完了しているため、判定は変更できません。間違いに気づいたときは、管理者に「要確認」で最終判定を決めてもらってください。';
 
-async function mark(entryId, result) {
+// ---- 「空欄」の採点 ----
+// 元の問題を決める。番号がない・空欄のない番号のときは、自分がまだ終えていない最初の問題から。
+async function prepareBlankMode(projectPromise) {
+    const [project, summary] = await Promise.all([projectPromise, CIQSupabaseAPI.listBlankSummary(projectId)]);
+    if (!project) throw new Error('大会情報を取得できませんでした。ページを再読み込みして、もう一度お試しください。');
+    slotQuestion = Number(project.question_count) + 1;
+    blankSummary = summary;
+    if (!blankSummary.length) {
+        setAnswerGridMessage('空欄の答案はありません', 'inbox');
+        return false;
+    }
+    if (!blankSummary.some(row => row.questionNumber === currentQ)) {
+        currentQ = (blankSummary.find(row => row.myVoted < row.blankCount) || blankSummary[0]).questionNumber;
+        history.replaceState(null, '', `question.html?blank=${currentQ}`);
+    }
+    document.getElementById('q-badge').textContent = `空欄 第${currentQ}問`;
+    document.body.classList.add('is-blank-mode');
+    return true;
+}
+
+function openBlankQuestion(questionNumber) {
+    location.href = `question.html?blank=${questionNumber}`;
+}
+
+// 次に開く元の問題。採点中は、後ろの未完了 → 前の未完了の順。完了後は見直すだけなので、番号順に進む
+function getNextBlankQuestion(summary) {
+    const after = summary.filter(row => row.questionNumber > currentQ);
+    if (isCompleted) return after[0]?.questionNumber || 0;
+    const isUnfinished = row => row.questionNumber !== currentQ && row.myVoted < row.blankCount;
+    return (after.find(isUnfinished) || summary.find(isUnfinished))?.questionNumber || 0;
+}
+
+function updateBlankNav() {
+    if (!isBlankMode) return;
+    const next = document.getElementById('blank-next-btn');
+    const remaining = answerCards.filter(card => myScores[card.entryId] === null).length;
+    const isLast = !getNextBlankQuestion(blankSummary);
+    const destination = isCompleted ? (isLast ? '採点ボードへ戻る' : '次へ') : (isLast ? '完了' : '次へ');
+    next.textContent = remaining && !isCompleted
+        ? (isLast ? '残りを×にして完了' : '残りを×にして次へ')
+        : destination;
+    next.disabled = blankNavBusy;
+    const previous = document.getElementById('blank-prev-btn');
+    previous.classList.toggle('u-hidden', !blankSummary.some(row => row.questionNumber < currentQ));
+    previous.disabled = blankNavBusy;
+    next.classList.remove('u-hidden');
+}
+
+async function finishBlankQuestion() {
+    if (blankNavBusy) return;
+    blankNavBusy = true;
+    updateBlankNav();
+    try {
+        // 押したばかりの判定を保存し終えてから、残りに × を付ける。
+        // 保存に失敗して未採点に戻った答案まで × にしないよう、そのときは進まない(失敗は知らせてある)
+        const judged = answerCards.filter(card => myScores[card.entryId] !== null);
+        await Promise.all(inFlightMarks);
+        if (judged.some(card => myScores[card.entryId] === null)) return;
+        if (!isCompleted) {
+            const remaining = answerCards.filter(card => myScores[card.entryId] === null).map(card => card.entryId);
+            if (remaining.length) {
+                await CIQSupabaseAPI.setBlankVotesWrong(projectId, currentQ, remaining);
+                remaining.forEach(entryId => { myScores[entryId] = 'wrong'; });
+                renderGrid();
+            }
+        }
+        const summary = await CIQSupabaseAPI.listBlankSummary(projectId);
+        const current = summary.find(row => row.questionNumber === currentQ);
+        if (!isCompleted && current && current.myVoted < current.blankCount) {
+            // 保存に失敗した判定がある、または、開いたあとに空欄の答案が増えた
+            showToast('まだ判定していない答案があります。もう一度確認してください。', 'warning', 6000);
+            setTimeout(() => location.reload(), 1500);
+            return;
+        }
+        const nextQuestion = getNextBlankQuestion(summary);
+        if (nextQuestion) {
+            openBlankQuestion(nextQuestion);
+            return;
+        }
+        if (isCompleted) {
+            location.href = 'judge.html';
+            return;
+        }
+        await CIQSupabaseAPI.completeQuestionScoring(projectId, slotQuestion);
+        isCompleted = true;
+        await navigateToNextScoringQuestion({ excludeCurrent: true });
+    } catch (e) {
+        showToast('採点を保存できませんでした。（詳細：' + errorDetail(e) + '）', 'error');
+        await refreshVotes().catch(() => {});
+    } finally {
+        blankNavBusy = false;
+        updateBlankNav();
+    }
+}
+
+document.getElementById('blank-next-btn')?.addEventListener('click', finishBlankQuestion);
+document.getElementById('blank-prev-btn')?.addEventListener('click', async () => {
+    if (blankNavBusy) return;
+    await Promise.all(inFlightMarks);
+    const previous = blankSummary.filter(row => row.questionNumber < currentQ).pop();
+    if (previous) openBlankQuestion(previous.questionNumber);
+});
+
+function mark(entryId, result) {
+    if (blankNavBusy || nextQuestionBusy) return Promise.resolve();
+    const saving = saveMark(entryId, result);
+    inFlightMarks.add(saving);
+    return saving.finally(() => inFlightMarks.delete(saving));
+}
+
+async function saveMark(entryId, result) {
     // 完了後に変えると確定が追従しないので、サーバーでも断っている。ここでは、押したときに理由を伝える。
     if (isCompleted) {
         showToast(COMPLETED_NOTICE, 'warning', 6000);
         return;
     }
+    const token = Symbol(entryId);
+    latestMarks.set(entryId, token);
     pendingWrites[entryId] = result;
     myScores[entryId] = result;
     renderGrid();
+    // 同じ答案の判定をすぐ直したとき、古い判定があとから届いて上書きしないよう、押した順に1つずつ保存する
+    const write = (voteWrites.get(entryId) || Promise.resolve())
+        .then(() => CIQSupabaseAPI.setScoreVote(projectId, currentQ, entryId, result));
+    voteWrites.set(entryId, write.catch(() => {}));
     try {
-        await CIQSupabaseAPI.setScoreVote(projectId, currentQ, entryId, result);
-        if (pendingWrites[entryId] === result) delete pendingWrites[entryId];
-        myScores[entryId] = result;
-        renderGrid();
-        await checkAutoCompletion();
-    } catch (e) {
+        await write;
+        if (latestMarks.get(entryId) !== token) return;
         delete pendingWrites[entryId];
+    } catch (e) {
+        // もう押し直してあるなら、その判定の保存に任せる
+        if (latestMarks.get(entryId) !== token) return;
+        delete pendingWrites[entryId];
+        // 読み直しにも失敗したとき、保存できていない判定のまま完了に進まないよう、先に未採点へ戻す
+        myScores[entryId] = null;
+        renderGrid();
         showToast('採点を保存できませんでした。（詳細：' + errorDetail(e) + '）', 'error');
-        await refreshVotes();
+        await refreshVotes().catch(() => {});
     }
 }
 
 function selectCard(idx, options = {}) {
-    if (idx < 0 || idx >= answerCards.length) return;
+    if (idx < 0 || idx >= gridItemCount()) return;
     selectedIndex = idx;
     const cards = document.querySelectorAll('.answer-card');
     cards.forEach((card, i) => {
@@ -731,7 +935,7 @@ function selectCard(idx, options = {}) {
 }
 
 function advanceSelection() {
-    if (selectedIndex < answerCards.length - 1) selectCard(selectedIndex + 1);
+    if (selectedIndex < gridItemCount() - 1) selectCard(selectedIndex + 1);
 }
 
 function getGridCols() {
@@ -788,7 +992,9 @@ function scoreSelected(status) {
 }
 
 document.getElementById('question-back-btn')?.addEventListener('click', () => {
-    navigateBack('judge.html');
+    // 「空欄」では、前の問題ではなく、採点ボードへ戻る(前の問題へは「前の問題」)
+    if (isBlankMode) location.href = 'judge.html';
+    else navigateBack('judge.html');
 });
 document.getElementById('score-correct-btn')?.addEventListener('click', () => scoreSelected('correct'));
 document.getElementById('score-wrong-btn')?.addEventListener('click', () => scoreSelected('wrong'));
@@ -830,18 +1036,13 @@ document.addEventListener('keydown', (e) => {
     } else if (key === 'ArrowUp') {
         e.preventDefault();
         selectCard(selectedIndex - getGridCols(), { focus: true });
+    } else if (key === 'Enter' && isNextCardSelected()) {
+        // 戻るボタンなど、ほかの操作にフォーカスがあるときは、そちらを優先する
+        const active = document.activeElement;
+        if (active && active !== document.body && !active.closest('.answer-card, .action-bar')) return;
+        e.preventDefault();
+        if (!e.repeat) goToNextQuestion();
     }
 });
-
-async function checkAutoCompletion() {
-    const total = answerCards.length;
-    const done = answerCards.filter(card => myScores[card.entryId] !== null).length;
-    updateProgressText(done, total);
-    if (done === total && total > 0 && !isCompleted) {
-        isCompleted = true;
-        await CIQSupabaseAPI.completeQuestionScoring(projectId, currentQ);
-        await navigateToNextScoringQuestion({ excludeCurrent: true });
-    }
-}
 
 init();

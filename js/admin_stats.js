@@ -82,10 +82,12 @@
                 showAdminToast('集計データを読み込めませんでした。（詳細：' + errorDetail(e) + '）');
             }
             // 「確定しているか」は、データベースの1つの定義(list_question_confirmation)だけで決める。
-            let confirmedCount = 0, doneCount = 0, conflictCount = 0, inprogressCount = 0, untouchedCount = 0;
+            let confirmedCount = 0, doneCount = 0, conflictCount = 0, blankCount = 0, inprogressCount = 0, untouchedCount = 0;
             confirmation.forEach((row) => {
                 if (row.confirmed) confirmedCount++;
-                else if (row.completedScorers >= row.requiredScorers) conflictCount++;
+                else if (row.completedScorers >= row.requiredScorers && row.unresolvedConflicts > 0) conflictCount++;
+                // 要確認はなく、最後の「空欄」の採点だけが残っている問題
+                else if (row.completedScorers >= row.requiredScorers) blankCount++;
                 else if (row.joinedScorers > 0) inprogressCount++;
                 else untouchedCount++;
             });
@@ -94,6 +96,7 @@
             const visualDoneCount = confirmedCount + doneCount;
             document.getElementById('stat-done').textContent = visualDoneCount; 
             document.getElementById('stat-conflict').textContent = conflictCount; 
+            document.getElementById('stat-blank').textContent = blankCount;
             
             // Progress bar
             const bar = document.getElementById('stats-bar');
@@ -102,6 +105,7 @@
             const segs = [
                 { cls: 'confirmed', count: visualDoneCount, label: `${visualDoneCount}` },
                 { cls: 'conflict', count: conflictCount, label: `${conflictCount}` },
+                { cls: 'blank', count: blankCount, label: `${blankCount}` },
                 { cls: 'inprogress', count: inprogressCount, label: `${inprogressCount}` },
                 { cls: 'untouched', count: untouchedCount, label: `${untouchedCount}` },
             ];
@@ -132,7 +136,7 @@
                 if (pdfB) pdfB.disabled = false;
             } else { 
                 setCsvStatus(csvS, 'notready', 'circle-xmark', dataLoaded
-                    ? `完了していない問題があります（${confirmedCount} / ${totalQuestions} 完了）`
+                    ? `完了していない問題があります（${confirmedCount} / ${totalQuestions} 完了）${blankCount ? `。うち${blankCount}問は、採点ボードの「空欄」の採点が残っています` : ''}`
                     : '集計データを読み込めなかったため、出力できません。結果タブを開き直してください');
                 csvB.disabled = true;
                 const pdfB2 = document.getElementById('graded-pdf-btn');

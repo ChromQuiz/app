@@ -4,6 +4,22 @@
 
 PDF generation, scan parsing, image cropping, and upload orchestration run in the browser. Large PDFs or weak devices can still be slow despite validation and bounded concurrency.
 
+## Blank Answer Detection
+
+- The ink threshold in `js/blank_detector.js` (0.5 mm²) was checked on 2026-12-26 with real ScanSnap scans: 17 pages, 1,700 cells, pen in black-and-white mode and pencil in grayscale. Blank cells measured 0–0.42 mm² and written answers 3.31 mm² or more; no written answer was judged blank. Two blank cells whose printed number was underlined (0.54 and 1.00 mm²) stay in normal scoring.
+- Pages made from photos were not checked. Shadows or blur can change the ink values.
+- When one corner marker is missing and its position is inferred, blank detection is skipped and every cell on that page stays in normal scoring.
+- With another scanner or setting, check again: set `localStorage.ciqUploadDebug = '1'` and read `loadAnswers:blankCells` in the console (ink per cell, mm²).
+- A written answer judged blank can only be rescued in the 「空欄」 screen. A blank judged written just stays in normal scoring.
+- Answers imported before this feature have no blank flags. Import the PDF again to add them.
+- Start the 「空欄」 scoring after all answers are imported. Blanks added after it is completed have no votes and go to 要確認.
+- Importing again does not change results that are already final.
+
+## Scan Page Reading
+
+- A page is saved only when at least three corner markers and the 受付番号 are read clearly (blank leading digits count as 0). Other pages are skipped and listed by page number.
+- If a participant fills in a wrong but valid number, the page is saved under that number. The handwritten number is not read.
+
 ## Visual Verification
 
 Automated tests cover logic, not full visual layout. Important UI changes still require manual inspection across desktop and mobile widths.

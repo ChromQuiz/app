@@ -410,6 +410,7 @@
                                 entryNumber: answer.entryNumber,
                                 storagePath,
                                 cells: answer.cellRegions,
+                                blankCells: answer.blankCells,
                                 pageWidth: answer.pageWidth,
                                 cellGeneration: Object.keys(earlyQuestions).length
                                     ? CIQSupabaseAPI.buildCellGenerationPatch(earlyQuestions, 0)
@@ -511,6 +512,15 @@
                         const cr = transformRegion(scanConfig.answerRegions[q], transform);
                         cellRegions[`q${q + 1}`] = { x: Math.round(cr.x), y: Math.round(cr.y), w: Math.round(cr.w), h: Math.round(cr.h) };
                     }
+                    // 空欄の解答欄を、縮小・圧縮の前の画素で判定する(採点では、通常の問題から外して「空欄」にまとめる)。
+                    // マーカーを補ったページは、解答欄の位置が少しずれることがあるので、判定しない(すべて通常の採点に出す)。
+                    let blankCells = null;
+                    if (markerPoints.foundCount === 4) {
+                        const detected = CIQBlankDetector.detect(
+                            workCtx.getImageData(0, 0, workCanvas.width, workCanvas.height), cellRegions);
+                        blankCells = detected.blankCells;
+                        logUploadDebug('loadAnswers:blankCells', { page: i, blanks: blankCells.questions.length, ink: detected.ink });
+                    }
                     // 採点画面ではページ全体を取得してセルを切り出すため、保存時点で転送量を抑える。
                     let pageBlob;
                     let earlyCells = [];
@@ -531,7 +541,7 @@
                     addMs(perfStats, 'imageEncodeMs', stepStartedAt);
                     perfStats.pages++;
                     perfStats.bytes += pageBlob?.size || 0;
-                    const answer = { page: i, entryNumber, cellRegions, pageImage: pageBlob, pageWidth: workCanvas.width, earlyCells };
+                    const answer = { page: i, entryNumber, cellRegions, blankCells, pageImage: pageBlob, pageWidth: workCanvas.width, earlyCells };
                     scanAnswers.push({ page: i, entryNumber });
                     await enqueueUpload(answer);
                     page.cleanup?.();

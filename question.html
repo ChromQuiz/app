@@ -15,13 +15,13 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=80"></script>
+    <script defer src="js/supabase_api.js?v=81"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
     <script defer src="js/shared.js?v=7"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=211">
+    <link rel="stylesheet" href="css/pages.css?v=212">
 </head>
 
 <body class="page-question">
@@ -50,17 +50,21 @@
         <span><kbd>X</kbd> 不正解</span>
         <span><kbd>H</kbd> 保留</span>
         <span><kbd>←→</kbd> 移動</span>
+        <span class="next-question-hint"><kbd>Enter</kbd> 次の問題へ</span>
     </div>
 
     <div class="action-bar" id="mobile-action-bar" role="toolbar" aria-label="採点アクション">
+        <!-- 「前の問題」と、右端の「次へ」は、「空欄」の採点だけで使う -->
+        <button class="btn secondary blank-prev-btn u-hidden" id="blank-prev-btn" type="button">前の問題</button>
         <button class="btn score-correct" id="score-correct-btn" type="button"><span data-icon="check" aria-hidden="true"></span><span>正解</span></button>
         <button class="btn score-wrong" id="score-wrong-btn" type="button"><span data-icon="xmark" aria-hidden="true"></span><span>不正解</span></button>
         <button class="btn score-hold" id="score-hold-btn" type="button"><span data-icon="triangle-exclamation" aria-hidden="true"></span><span>保留</span></button>
+        <button class="btn blank-next-btn u-hidden" id="blank-next-btn" type="button">次へ</button>
     </div>
 
 
 
-    <script defer src="js/question.js?v=56"></script>
+    <script defer src="js/question.js?v=57"></script>
 </body>
 
 </html>

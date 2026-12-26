@@ -8,6 +8,32 @@ let totalQuestions = 100;
 let requiredScorers = 3;
 let currentMemberId = '';
 let memberNameMap = {};
+// 空欄と判定された答案があるとき、最後の問題の後に「空欄」のカードを1つ足す(採点の枠は「問題数 + 1」番)
+let hasBlankSlot = false;
+
+function lastSlotNumber() {
+    return totalQuestions + (hasBlankSlot ? 1 : 0);
+}
+
+function isBlankSlotNumber(q) {
+    return q > totalQuestions;
+}
+
+function slotTitle(q) {
+    return isBlankSlotNumber(q) ? '空欄' : `第${q}問`;
+}
+
+function slotCardLabel(q) {
+    return isBlankSlotNumber(q) ? '空欄' : `${q}問`;
+}
+
+// 空欄の答案の有無が変わったら(答案の読み込みなど)、カードを並べ直す。取得できないときは、今のままにする
+async function refreshBlankSlot() {
+    const blanks = await CIQSupabaseAPI.listBlankSummary(projectId).catch(() => null);
+    if (!blanks || hasBlankSlot === blanks.length > 0) return;
+    hasBlankSlot = blanks.length > 0;
+    renderQuestionCards();
+}
 
 function setRoleBadge(role) {
     const roleEl = document.getElementById('menu-scorer-role');
@@ -109,12 +135,13 @@ async function initializeApp() {
     }
 
     renderQuestionCards();
+    await refreshBlankSlot();
     await refreshGrid();
     startGridRefresh();
     document.addEventListener('visibilitychange', () => {
         // 画面を閉じている間は取りにいかない。戻ったらすぐ最新にする
         if (document.hidden) stopGridRefresh();
-        else { refreshGrid(); startGridRefresh(); }
+        else { refreshBlankSlot().then(refreshGrid); startGridRefresh(); }
     });
 }
 
@@ -131,7 +158,7 @@ function stopGridRefresh() {
 function renderQuestionCards() {
     const qGrid = document.getElementById('q-grid');
     qGrid.textContent = '';
-    for (let i = 1; i <= totalQuestions; i++) {
+    for (let i = 1; i <= lastSlotNumber(); i++) {
         const card = document.createElement('div');
         card.className = 'q-card';
         card.id = `qcard-${i}`;
@@ -139,7 +166,7 @@ function renderQuestionCards() {
         card.tabIndex = i === 1 ? 0 : -1;
         const qNum = document.createElement('div');
         qNum.className = 'q-num';
-        qNum.textContent = `${i}問`;
+        qNum.textContent = slotCardLabel(i);
         const status = document.createElement('div');
         status.className = 'q-status status-open';
         status.id = `qstatus-${i}`;
@@ -179,7 +206,7 @@ function updateGrid(rows) {
         rowsByQuestion.get(n).push(row);
     }
 
-    for (let q = 1; q <= totalQuestions; q++) {
+    for (let q = 1; q <= lastSlotNumber(); q++) {
         const qRows = rowsByQuestion.get(q) || [];
         const scorerIds = qRows.map(row => row.scorer_member_id);
         const completedIds = qRows.filter(row => row.completed_at).map(row => row.scorer_member_id);
@@ -214,7 +241,7 @@ function updateGrid(rows) {
         } else {
             setStatus(statusEl, 'status-open', 'minus', '未着手');
         }
-        card.setAttribute('aria-label', `${q}問、${statusEl.textContent.trim()}`);
+        card.setAttribute('aria-label', `${slotCardLabel(q)}、${statusEl.textContent.trim()}`);
     }
 
     updateResumeHero(mineResumeQ || availableQ, mineResumeQ, hasAnyMine);
@@ -242,16 +269,16 @@ function openSlotsOf(rows, questionNumber) {
 
 // 未完了の枠がある問題のカードに「…」を付ける。管理者は、全問に付く(管理者として開くため)。3秒ごとの更新で作り直さない
 function syncSlotButtons(rows) {
-    for (let q = 1; q <= totalQuestions; q++) {
+    for (let q = 1; q <= lastSlotNumber(); q++) {
         const card = document.getElementById(`qcard-${q}`);
         if (!card) continue;
         const open = openSlotsOf(rows, q);
         let button = card.querySelector('.q-slot-btn');
-        if (!open.length && scorerRole !== 'admin') {
+        if (!open.length && (scorerRole !== 'admin' || isBlankSlotNumber(q))) {
             button?.remove();
             continue;
         }
-        const label = open.length ? `${q}問の採点枠${open.length}件を見る` : `${q}問を管理者として開く`;
+        const label = open.length ? `${slotCardLabel(q)}の採点枠${open.length}件を見る` : `${q}問を管理者として開く`;
         if (!button) {
             button = document.createElement('button');
             button.type = 'button';
@@ -272,7 +299,9 @@ function syncSlotButtons(rows) {
 
 function openSlotDialog(questionNumber, returnFocus) {
     const slots = openSlotsOf(latestSlotRows, questionNumber);
-    if (!slots.length && scorerRole !== 'admin') return;
+    // 「空欄」は問題ではないので、管理者として開くページはない(割れたものは、要確認に出る)
+    const canOpenAsAdmin = scorerRole === 'admin' && !isBlankSlotNumber(questionNumber);
+    if (!slots.length && !canOpenAsAdmin) return;
 
     const overlay = document.createElement('div');
     overlay.className = 'confirm-overlay';
@@ -280,12 +309,12 @@ function openSlotDialog(questionNumber, returnFocus) {
     dialog.className = 'confirm-dialog slot-dialog';
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', `${questionNumber}問`);
+    dialog.setAttribute('aria-label', slotCardLabel(questionNumber));
     dialog.tabIndex = -1;
 
     const title = document.createElement('div');
     title.className = 'confirm-message';
-    title.textContent = `第${questionNumber}問`;
+    title.textContent = slotTitle(questionNumber);
     const note = document.createElement('p');
     note.className = 'slot-panel-note';
     note.textContent = '採点を途中でやめた人の枠は、解放できます。解放すると、その人のこの問題での判定は消え、ほかの人が入れるようになります。';
@@ -330,7 +359,7 @@ function openSlotDialog(questionNumber, returnFocus) {
     closeBtn.className = 'btn secondary';
     closeBtn.textContent = '閉じる';
     closeBtn.addEventListener('click', close);
-    if (scorerRole === 'admin') {
+    if (canOpenAsAdmin) {
         // 全員の答案を並べて、確定を直接決め直す(要確認と同じカード)
         const openLink = document.createElement('a');
         openLink.className = 'btn';
@@ -360,14 +389,14 @@ async function releaseSlot(row, button) {
     const owner = slotOwnerLabel(row.scorer_member_id);
     const subject = owner === 'あなた' ? 'あなた' : `${owner}さん`;
     const ok = await showConfirm(
-        `第${q}問の、${subject}の枠を解放します。${subject}のこの問題での判定は、すべて消えます。よろしいですか？`,
+        `${slotTitle(q)}の、${subject}の枠を解放します。${subject}のこの問題での判定は、すべて消えます。よろしいですか？`,
         '解放する',
     );
     if (!ok) return;
     button.disabled = true;
     try {
         await CIQSupabaseAPI.releaseQuestionScorer(projectId, q, row.scorer_member_id);
-        showToast(`第${q}問の枠を解放しました。`, 'success');
+        showToast(`${slotTitle(q)}の枠を解放しました。`, 'success');
         await refreshGrid();
     } catch (e) {
         button.disabled = false;
@@ -386,7 +415,7 @@ function updateResumeHero(resumeQ, mineResumeQ = 0, hasAnyMine = false) {
         btn.dataset.resumeQ = String(resumeQ);
         btn.disabled = false;
         btn.textContent = '';
-        btn.append(`第${resumeQ}問から${hasAnyMine ? '採点を再開' : '採点を開始'} `, createIcon('arrow-right'));
+        btn.append(`${slotTitle(resumeQ)}から${hasAnyMine ? '採点を再開' : '採点を開始'} `, createIcon('arrow-right'));
         hero.classList.remove('u-hidden');
     } else {
         delete btn.dataset.resumeQ;
@@ -409,6 +438,10 @@ function updateJudgeSummary({ openCount, inprogressCount, doneCount }) {
 function enterQ(q) {
     const card = document.getElementById(`qcard-${q}`);
     if (card?.classList.contains('locked')) return;
+    if (isBlankSlotNumber(q)) {
+        location.href = 'question.html?blank';
+        return;
+    }
     localStorage.setItem('current_q', q);
     location.href = 'question.html';
 }

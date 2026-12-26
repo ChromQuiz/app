@@ -13,13 +13,13 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=80"></script>
+    <script defer src="js/supabase_api.js?v=81"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
     <script defer src="js/shared.js?v=7"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=211">
+    <link rel="stylesheet" href="css/pages.css?v=212">
 </head>
 
 <body class="page-admin">
@@ -446,11 +446,16 @@
                                 <div class="stat-num stat-conflict" id="stat-conflict">-</div>
                                 <div class="stat-label">要確認</div>
                             </div>
+                            <div class="stat-card">
+                                <div class="stat-num" id="stat-blank">-</div>
+                                <div class="stat-label">空欄の採点待ち</div>
+                            </div>
                         </div>
                         <div class="stats-bar-wrap" id="stats-bar"></div>
                         <div class="stats-legend">
                             <div class="stats-legend-item"><div class="stats-legend-dot legend-done"></div>完了</div>
                             <div class="stats-legend-item"><div class="stats-legend-dot legend-conflict"></div>要確認</div>
+                            <div class="stats-legend-item"><div class="stats-legend-dot legend-blank"></div>空欄の採点待ち</div>
                             <div class="stats-legend-item"><div class="stats-legend-dot legend-scoring"></div>採点中</div>
                             <div class="stats-legend-item"><div class="stats-legend-dot legend-pending"></div>未着手</div>
                         </div>
@@ -849,10 +854,11 @@
     </div>
 
     <script defer src="js/email_restore.js?v=2"></script>
-    <script defer src="js/admin.js?v=81"></script>
+    <script defer src="js/admin.js?v=82"></script>
     <script defer src="js/upload_validation.js?v=7"></script>
+    <script defer src="js/blank_detector.js?v=1"></script>
     <script defer src="js/admin_scan.js?v=27"></script>
-    <script defer src="js/admin_stats.js?v=31"></script>
+    <script defer src="js/admin_stats.js?v=32"></script>
     <script defer src="js/admin_graded_pdf.js?v=16"></script>
     <script defer src="js/entry_profile_history.js?v=2"></script>
     <script defer src="js/admin_settings.js?v=78"></script>
