@@ -637,6 +637,11 @@ async function init() {
             totalMs: roundMs(performance.now() - startedAt),
         });
     } catch (e) {
+        if (isQuestionFullError(e) && isBlankMode) {
+            // メニューから開いたときに、別の問題の枠に入ってしまわないよう、移動せずに知らせる
+            setAnswerGridMessage('「空欄」は、必要人数の採点者がそろっています', 'inbox');
+            return;
+        }
         if (isQuestionFullError(e)) {
             await navigateToNextScoringQuestion({
                 excludeCurrent: true,
