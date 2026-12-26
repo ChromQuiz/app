@@ -1441,3 +1441,16 @@ Notes   : 新しい表を匿名に見せるときは、その migration で明�
 - 決めた時刻の自動送信（migration `202612210003_name_reentry_mail_schedule.sql`）: `projects.name_reentry_mail_at` を過ぎると、5 分おきの定期実行（Cloudflare Worker が合言葉つきで send-email の `process_promotions` を呼ぶ）が、同じ処理で送る。送り終えたら予定を消す。予定は今は SQL で入れる（画面はない。ブラウザからは書き換えられない）。定期実行が動いているかは `cron_heartbeats` の `send-email` の時刻で確かめる。
 
 - 2026-12-21: エントリーリスト(公開)に「再入力」の列を足し、`public_entry_list.names_reentry`('waiting' / 'done' / null)でバッジを出す。値は状態だけで、氏名・フリガナは入れない。匿名に許可した列は、これと既存の公開項目だけ(202612210004)。
+
+## 空欄の採点（2026-12-26・親計画外）
+```
+Status  : Done — 2026-12-26（本番 CIQ-tokyo に適用済み。画面は PR #269 で公開済み）
+Evidence:
+  - Migration  : 202612260001_blank_answers.sql（`supabase db push`。適用前の未適用分は、この1件だけ）
+  - データ     : 適用の前後で、判定 2386 件・確定 800 件・採点枠 300 件のまま。採点済みの大会は 100 問すべて完了のまま。
+  - 権限       : 匿名は、list_blank_summary / set_blank_votes_wrong / list_question_answer_cards / list_question_confirmation /
+    list_score_conflicts を呼んでも 401（permission denied）。scoring_slot と question_confirmation_rows は、ログインした人も直接は呼べない。
+  - 未確認     : 本番での db_behavior.sql（手元の PGlite では 208/208）。本番の画面で「空欄」を採点する操作。
+Rollback: 前の定義は 202612160001 ほか、各関数の直前の migration にある。戻すときは、新しい migration で作り直す。
+Notes   : 空欄の印（answer_pages.cells.blankCells）は、PR #269 の公開後に読み込んだ答案だけに付く。
+```
