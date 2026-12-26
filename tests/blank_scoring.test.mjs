@@ -49,6 +49,19 @@ describe('採点ボードの「空欄」', () => {
   });
 });
 
+describe('メニューの「空欄」', () => {
+  it('管理画面と採点ボードのメニューから、役割に関係なく開ける', () => {
+    for (const page of ['admin.html', 'judge.html']) {
+      expect(read(page)).toMatch(/<button class="menu-item" data-nav-target="question\.html\?blank">[\s\S]{0,90}空欄/);
+    }
+  });
+
+  it('必要人数がそろっているときは、別の問題へ移らずに知らせる', () => {
+    const full = question.slice(question.indexOf('if (isQuestionFullError(e) && isBlankMode)'));
+    expect(full.slice(0, full.indexOf('return;'))).not.toContain('navigateToNextScoringQuestion');
+  });
+});
+
 describe('採点画面', () => {
   it('通常の採点では空欄を除き、「空欄」では空欄だけを出す', () => {
     expect(question).toMatch(/cardsResult\.value\.filter\(card => card\.isBlank === isBlankMode\)/);
