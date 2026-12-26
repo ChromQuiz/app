@@ -1454,3 +1454,16 @@ Evidence:
 Rollback: 前の定義は 202612160001 ほか、各関数の直前の migration にある。戻すときは、新しい migration で作り直す。
 Notes   : 空欄の印（answer_pages.cells.blankCells）は、PR #269 の公開後に読み込んだ答案だけに付く。
 ```
+
+## 空欄の確認ページ（2026-12-26・親計画外）
+```
+Status  : Done — 2026-12-26（本番 CIQ-tokyo に適用済み。画面は PR #272）
+Evidence:
+  - Migration  : 202612260002_blank_reviews.sql（`supabase db push`。適用前の未適用分は、この1件だけ）
+  - データ     : 適用の前後で、判定 2386 件・確定 800 件・採点枠 300 件のまま。採点済みの大会は 100 問すべて完了のまま。
+  - 権限       : blank_reviews は RLS 有効。匿名は読めず、ログインした人も直接は書けない（review_blanks だけが書く。所有者・管理者のみ）。
+    list_blank_reviews / review_blanks / sent_blank_rows / scoring_slot は、匿名に実行権限なし。
+  - 未確認     : 本番での db_behavior.sql（手元の PGlite では 216/216）。本番の画面で、空欄を見分けて採点する操作。
+Rollback: 前の定義は 202612260001 にある。戻すときは、新しい migration で作り直す（set_blank_votes_wrong はこの変更で消した）。
+Notes   : 空欄と判定された答案は、管理者が見分けるまで採点できない。見分けた結果は blank_reviews に残る。
+```
