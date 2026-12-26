@@ -704,90 +704,138 @@ update public.entries set status = 'registered' where project_id = 'zz-t' and en
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1
 select pg_temp.chk('DB-31 答案の一覧に、空欄の印がつく(印のない答案は空欄ではない)',
   (select string_agg(r.is_blank::text, ',' order by e.entry_name) from public.list_question_answer_cards('zz-t', 1) r join public.entries e on e.id = r.entry_id) = 'true,false,false');
-select pg_temp.chk('DB-31 空欄の件数が、元の問題ごとに返る(範囲外の番号・形のおかしい印は無視する)',
-  (select string_agg(question_number || ':' || blank_count || ':' || my_voted, ',' order by question_number) from public.list_blank_summary('zz-t')) = '1:1:0,2:2:0',
-  (select string_agg(question_number || ':' || blank_count || ':' || my_voted, ',') from public.list_blank_summary('zz-t')));
-select pg_temp.chk('DB-31 「空欄」の枠に入る前は、まとめて × を付けられない',
-  pg_temp.err($$select public.set_blank_votes_wrong('zz-t', 2, array[pg_temp.eid('E2')])$$) like '%入り直して%');
-select public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'correct');
-select pg_temp.chk('DB-31 空欄の答案への判定は、元の問題ではなく「空欄」の枠に入る',
-  (select array_agg(question_number) from public.question_scorers where project_id='zz-t' and scorer_member_id = pg_temp.mid('S1')) = array[11]);
-select pg_temp.chk('DB-31 まとめて × は、空欄の答案だけに付く(空欄でない E4 には付かない)',
-  public.set_blank_votes_wrong('zz-t', 2, array[pg_temp.eid('E2'), pg_temp.eid('E3'), pg_temp.eid('E4')]) = 2);
-select pg_temp.chk('DB-31 まとめて × は、すでに付けた判定を変えない',
-  public.set_blank_votes_wrong('zz-t', 1, array[pg_temp.eid('E2')]) = 0
-  and (select result from public.score_votes where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E2')) = 'correct');
+select pg_temp.chk('DB-31 送る前は、「空欄」のカードに何も入らない', (select count(*) from public.list_blank_summary('zz-t')) = 0);
+select pg_temp.chk('DB-31 送る前の空欄は、採点できない',
+  pg_temp.err($$select public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'correct')$$) like '%空欄と判定されています%');
+select pg_temp.chk('DB-31 採点者は、「空欄」のページの一覧を取れず、見分けることもできない',
+  (select count(*) from public.list_blank_reviews('zz-t')) = 0
+  and pg_temp.err($$select public.review_blanks('zz-t', 1, array[]::uuid[], array[pg_temp.eid('E2')])$$) like '%Forbidden%'
+  and pg_temp.err($$insert into public.blank_reviews(project_id, question_number, entry_id, is_blank) values ('zz-t', 1, pg_temp.eid('E2'), true)$$) like '%permission denied%');
+-- 問題1の通常の採点を、2人とも終える
 select public.set_score_vote('zz-t', 1, pg_temp.eid('E3'), 'wrong');
 select public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct');
 select * from public.complete_question_scoring('zz-t', 1);
-select * from public.complete_question_scoring('zz-t', 11);
-select pg_temp.chk('DB-31 「空欄」を完了した人は、空欄の判定を変えられない',
-  pg_temp.err($$select * from public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'wrong')$$) like '%変更できません%'
-  and pg_temp.err($$select public.set_blank_votes_wrong('zz-t', 2, array[pg_temp.eid('E2')])$$) like '%変更できません%');
 reset role;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000004');  -- S2
 select public.set_score_vote('zz-t', 1, pg_temp.eid('E3'), 'wrong');
 select public.set_score_vote('zz-t', 1, pg_temp.eid('E4'), 'correct');
 select * from public.complete_question_scoring('zz-t', 1);
-select public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'correct');
-select public.set_score_vote('zz-t', 2, pg_temp.eid('E2'), 'hold');
-select public.set_blank_votes_wrong('zz-t', 2, array[pg_temp.eid('E2'), pg_temp.eid('E3')]);
 reset role;
-select pg_temp.chk('DB-31 通常の問題が完了しても、空欄の答案は確定しない',
+select pg_temp.chk('DB-31 通常の問題が完了しても、空欄の答案は確定せず、確認が済むまで完了にならない(要確認には数えない)',
   (select count(*) from public.final_results where project_id='zz-t' and question_number=1) = 2
-  and not exists (select 1 from public.final_results where project_id='zz-t' and entry_id = pg_temp.eid('E2')));
-select pg_temp.chk('DB-31 「空欄」が終わるまで、空欄を含む問題は完了にならない(要確認には数えない)',
-  (select completed_scorers >= required_scorers and not confirmed and unresolved_blanks = 1 and unresolved_conflicts = 0
-     from public.question_confirmation_rows('zz-t') where question_number = 1));
+  and (select not confirmed and unresolved_blanks = 1 and unresolved_conflicts = 0 from public.question_confirmation_rows('zz-t') where question_number = 1));
+
+-- 管理者が見分ける
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
-select pg_temp.chk('DB-31 「空欄」が終わるまで、空欄は要確認に出ない', (select count(*) from public.list_score_conflicts('zz-t')) = 0);
+select pg_temp.chk('DB-31 「空欄」のページに、空欄と判定された答案が全部、未確認で出る(範囲外の番号・形のおかしい印は無視する)',
+  (select string_agg(r.question_number || e.entry_name || coalesce(r.is_blank::text, '-'), ',' order by r.question_number, e.entry_name)
+     from public.list_blank_reviews('zz-t') r join public.entries e on e.id = r.entry_id) = '1E2-,2E2-,2E3-');
+create temp table rev1 as select * from public.review_blanks('zz-t', 1, array[]::uuid[], array[pg_temp.eid('E2'), pg_temp.eid('E4')]);
+select pg_temp.chk('DB-31 空欄は × で確定する。空欄ではない答案(E4)を混ぜても、変わらない',
+  (select sent_count = 0 and blank_count = 1 from rev1)
+  and (select result = 'wrong' and decided_kind = 'auto' from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E2'))
+  and (select result from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E4')) = 'correct'
+  and (select count(*) from public.list_score_conflicts('zz-t')) = 0);
+create temp table rev2 as select * from public.review_blanks('zz-t', 2, array[pg_temp.eid('E2')], array[pg_temp.eid('E2'), pg_temp.eid('E3')]);
+select pg_temp.chk('DB-31 書いてあるものは送られ、残りだけが × になる(両方に入っていたら、送るほうを優先する)',
+  (select sent_count = 1 and blank_count = 1 from rev2)
+  and not exists (select 1 from public.final_results where project_id='zz-t' and question_number=2 and entry_id = pg_temp.eid('E2')));
+select pg_temp.chk('DB-31 送ったものを、あとから空欄に戻すことはできない',
+  (select blank_count from public.review_blanks('zz-t', 2, array[]::uuid[], array[pg_temp.eid('E2')])) = 0);
 reset role;
--- 解放: 通常の枠の解放で空欄への判定が消えず、「空欄」の枠の解放で空欄への判定だけが消える
+select pg_temp.chk('DB-31 空欄だけの問題は、確認が済むと完了になる',
+  (select confirmed from public.question_confirmation_rows('zz-t') where question_number = 1));
+
+-- 送られた答案だけを、「空欄」のカードで採点する
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1
+select pg_temp.chk('DB-31 「空欄」のカードには、送られた答案だけが、元の問題番号で入る',
+  (select string_agg(question_number || ':' || blank_count || ':' || my_voted, ',') from public.list_blank_summary('zz-t')) = '2:1:0'
+  and (select string_agg(r.blank_sent::text, ',' order by e.entry_name) from public.list_question_answer_cards('zz-t', 2) r join public.entries e on e.id = r.entry_id) = 'true,false,false');
+select pg_temp.chk('DB-31 × で確定した空欄は、採点できない',
+  pg_temp.err($$select public.set_score_vote('zz-t', 2, pg_temp.eid('E3'), 'correct')$$) like '%空欄と判定されています%');
+select public.set_score_vote('zz-t', 2, pg_temp.eid('E2'), 'correct');
+select pg_temp.chk('DB-31 送られた答案への判定は、元の問題ではなく「空欄」のカードの枠に入る',
+  (select array_agg(question_number order by question_number) from public.question_scorers where project_id='zz-t' and scorer_member_id = pg_temp.mid('S1')) = array[1, 11]);
+select * from public.complete_question_scoring('zz-t', 11);
+reset role;
+-- 解放: 通常の枠の解放では、送られた答案への判定が消えない
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000004');  -- S2
-select public.join_question_scorer('zz-t', 2);
+select public.set_score_vote('zz-t', 2, pg_temp.eid('E2'), 'hold');
 select public.set_score_vote('zz-t', 2, pg_temp.eid('E4'), 'wrong');
 create temp table rel_normal as select * from public.release_question_scorer('zz-t', 2, pg_temp.mid('S2'));
 create temp table rel_blank as select * from public.release_question_scorer('zz-t', 11, pg_temp.mid('S2'));
-select pg_temp.chk('DB-31 通常の枠の解放では空欄の判定が残り、「空欄」の枠の解放では空欄の判定だけが消える',
-  (select deleted_votes from rel_normal) = 1 and (select deleted_votes from rel_blank) = 3
+select pg_temp.chk('DB-31 枠の解放では、その枠の判定だけが消える(問題2の E4 と、「空欄」のカードの E2)',
+  (select deleted_votes from rel_normal) = 1 and (select deleted_votes from rel_blank) = 1
   and (select count(*) from public.score_votes where project_id='zz-t' and scorer_member_id = pg_temp.mid('S2')) = 2,
   (select deleted_votes from rel_normal) || '/' || (select deleted_votes from rel_blank));
--- 解放した「空欄」に入り直して、最後まで判定する
-select public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'correct');
-select public.set_score_vote('zz-t', 2, pg_temp.eid('E2'), 'hold');
-select public.set_blank_votes_wrong('zz-t', 2, array[pg_temp.eid('E2'), pg_temp.eid('E3')]);
+select public.set_score_vote('zz-t', 2, pg_temp.eid('E2'), 'correct');
 select * from public.complete_question_scoring('zz-t', 11);
 reset role;
-select pg_temp.chk('DB-31 「空欄」を必要人数が完了すると、一致した空欄が、元の問題番号で確定する',
-  (select result from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E2')) = 'correct'
-  and (select result from public.final_results where project_id='zz-t' and question_number=2 and entry_id = pg_temp.eid('E3')) = 'wrong'
+select pg_temp.chk('DB-31 「空欄」のカードを必要人数が完了すると、元の問題番号で確定する',
+  (select result from public.final_results where project_id='zz-t' and question_number=2 and entry_id = pg_temp.eid('E2')) = 'correct'
   and not exists (select 1 from public.final_results where project_id='zz-t' and question_number > 10));
-select pg_temp.chk('DB-31 …問題1は完了になる。問題2は、通常の採点が終わっていない',
-  (select confirmed from public.question_confirmation_rows('zz-t') where question_number = 1)
-  and not (select confirmed from public.question_confirmation_rows('zz-t') where question_number = 2)
-  and (select count(*) from public.question_confirmation_rows('zz-t')) = 10);
+
+-- × で確定したあとで送る: 完了した人の枠が開き直し、増えた分だけを採点する
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
-select pg_temp.chk('DB-31 割れた空欄(×と保留)だけが、元の問題番号で要確認に出る',
-  (select string_agg(question_number || ':' || (entry_id = pg_temp.eid('E2'))::text, ',') from public.list_score_conflicts('zz-t')) = '2:true',
-  (select string_agg(question_number || ':' || entry_number, ',') from public.list_score_conflicts('zz-t')));
+create temp table rev3 as select * from public.review_blanks('zz-t', 1, array[pg_temp.eid('E2')], array[]::uuid[]);
 reset role;
--- 判定が全員一致でも、確定していない答案(採点のあとで読み込み直して、空欄の印が変わったときなど)は、0点のまま完了にしない
-delete from public.final_results where project_id = 'zz-t' and question_number = 1 and entry_id = pg_temp.eid('E2');
+select pg_temp.chk('DB-31 × で確定した空欄も、あとから送れる。× は取り消され、カードの採点が開き直し、問題は未完了に戻る',
+  (select sent_count from rev3) = 1
+  and not exists (select 1 from public.final_results where project_id='zz-t' and question_number=1 and entry_id = pg_temp.eid('E2'))
+  and not exists (select 1 from public.question_scorers where project_id='zz-t' and question_number = 11 and completed_at is not null)
+  and (select not confirmed and unresolved_blanks = 1 from public.question_confirmation_rows('zz-t') where question_number = 1)
+  and (select result from public.final_results where project_id='zz-t' and question_number=2 and entry_id = pg_temp.eid('E2')) = 'correct');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');  -- S1
+select pg_temp.chk('DB-31 送られた答案に未判定が残っていると、カードの採点を終えられない',
+  pg_temp.err($$select * from public.complete_question_scoring('zz-t', 11)$$) like '%新しく送られた答案%');
+select public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'correct');
+select * from public.complete_question_scoring('zz-t', 11);
+reset role;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000004');  -- S2
+select public.set_score_vote('zz-t', 1, pg_temp.eid('E2'), 'hold');
+select * from public.complete_question_scoring('zz-t', 11);
+reset role;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000002');  -- 管理者
+select pg_temp.chk('DB-31 割れた答案(正解と保留)だけが、元の問題番号で要確認に出る',
+  (select string_agg(question_number || ':' || (entry_id = pg_temp.eid('E2'))::text, ',') from public.list_score_conflicts('zz-t')) = '1:true',
+  (select string_agg(question_number || ':' || entry_number, ',') from public.list_score_conflicts('zz-t')));
+select public.resolve_score_conflict('zz-t', 1, pg_temp.eid('E2'), 'correct');
+reset role;
+select pg_temp.chk('DB-31 要確認で決めると、完了になる',
+  (select confirmed from public.question_confirmation_rows('zz-t') where question_number = 1));
+-- 判定が全員一致でも、確定していない答案は、0点のまま完了にしない
+delete from public.final_results where project_id = 'zz-t' and question_number = 1 and entry_id = pg_temp.eid('E4');
 select pg_temp.chk('DB-31 判定が一致していても確定していない答案があれば、完了にせず、要確認に出す',
   (select not confirmed and unresolved_conflicts = 1 from public.question_confirmation_rows('zz-t') where question_number = 1));
+
+-- 読み込み直し
+update public.answer_pages set cells = jsonb_set(cells, '{cellGeneration}', '{"version": "answer-cell-v1"}') where project_id = 'zz-t';
+select pg_temp.chk('DB-31 解答欄の画像ができても、見分けた結果は残る', (select count(*) from public.blank_reviews where project_id='zz-t') = 3);
+update public.answer_pages set cells = jsonb_set(cells, '{blankCells,questions}', '[]') where project_id = 'zz-t' and entry_id = pg_temp.eid('E3');
+select pg_temp.chk('DB-31 読み込み直して空欄でなくなった解答欄は、空欄としての × が取り消される',
+  not exists (select 1 from public.final_results where project_id='zz-t' and question_number=2 and entry_id = pg_temp.eid('E3'))
+  and (select count(*) from public.blank_reviews where project_id='zz-t') = 2);
+
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000008');  -- この大会のメンバーではない人
-select pg_temp.chk('DB-31 メンバー以外には、空欄の一覧が返らず、判定も付けられない',
+select pg_temp.chk('DB-31 メンバー以外には、何も返らず、見分けることもできない',
   (select count(*) from public.list_blank_summary('zz-t')) = 0
   and (select count(*) from public.blank_cell_rows('zz-t')) = 0
-  and pg_temp.err($$select public.set_blank_votes_wrong('zz-t', 2, array[]::uuid[])$$) like '%Forbidden%');
+  and (select count(*) from public.blank_reviews) = 0
+  and (select count(*) from public.list_blank_reviews('zz-t')) = 0
+  and pg_temp.err($$select public.review_blanks('zz-t', 2, array[]::uuid[], array[]::uuid[])$$) like '%Forbidden%');
 reset role;
 select pg_temp.chk('DB-31 匿名は呼べない。枠の番号を返す内部の関数は、画面からも呼べない',
   not has_function_privilege('anon', 'public.list_blank_summary(text)', 'execute')
-  and not has_function_privilege('anon', 'public.set_blank_votes_wrong(text, integer, uuid[])', 'execute')
+  and not has_function_privilege('anon', 'public.review_blanks(text, integer, uuid[], uuid[])', 'execute')
+  and not has_function_privilege('anon', 'public.list_blank_reviews(text)', 'execute')
+  and not has_function_privilege('anon', 'public.sent_blank_rows(text)', 'execute')
+  and not has_table_privilege('anon', 'public.blank_reviews', 'select')
+  and not has_table_privilege('authenticated', 'public.blank_reviews', 'insert, update, delete')
   and not has_function_privilege('anon', 'public.list_question_answer_cards(text, integer)', 'execute')
   and not has_function_privilege('authenticated', 'public.scoring_slot(text, integer, uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.question_confirmation_rows(text)', 'execute'));
 delete from public.answer_pages where project_id = 'zz-t';
+select pg_temp.chk('DB-31 答案を消すと、見分けた結果も消える', (select count(*) from public.blank_reviews where project_id = 'zz-t') = 0);
 select pg_temp.chk('DB-31 「空欄」の枠が残っている間は、問題数を変えられない(普通の問題の枠に化けるため)',
   pg_temp.err($$update public.projects set question_count = 20 where id = 'zz-t'$$) like '%空欄%');
 

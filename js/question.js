@@ -4,14 +4,14 @@ const auth = requireAuth();
 const { projectId } = auth || {};
 if (!auth) throw new Error('auth');
 
-// ?blank=N のとき、「空欄」の採点。空欄と判定された答案を、元の問題ごとに1画面ずつ採点する(番号なしは、続きから)。
+// ?blank=N のとき、最後の問題の後の「空欄」のカードの採点。管理者が「空欄」のページ(blank.html)から送った答案だけを、
+// 元の問題ごとに1画面ずつ採点する(番号なしは、続きから)。
 // 採点の枠は「問題数 + 1」番(slotQuestion)、判定は元の問題番号(currentQ)で保存する。
 const blankParam = new URLSearchParams(location.search).get('blank');
 const isBlankMode = blankParam !== null;
 let currentQ = isBlankMode ? (parseInt(blankParam, 10) || 0) : parseInt(localStorage.getItem('current_q') || '1', 10);
 let slotQuestion = currentQ;
 let blankSummary = [];
-let blankNavBusy = false;
 let nextQuestionBusy = false;
 const inFlightMarks = new Set();
 const latestMarks = new Map();   // 答案ごとの、最後に押した判定の目印
@@ -215,7 +215,7 @@ function setInitialSelectionToFirstUnscored() {
     if (hasSetInitialSelection || !answerCards.length) return;
     const firstUnscoredIndex = answerCards.findIndex(card => myScores[card.entryId] === null);
     // 全部判定してから離れた問題を開き直したときは、次の問題へ進むカードから始める
-    const fallbackIndex = isBlankMode || isCompleted ? 0 : answerCards.length;
+    const fallbackIndex = isCompleted ? 0 : answerCards.length;
     selectedIndex = firstUnscoredIndex >= 0 ? firstUnscoredIndex : fallbackIndex;
     hasSetInitialSelection = true;
 }
@@ -555,8 +555,8 @@ async function init() {
         })();
         const [answerResult, cardsResult] = await Promise.all([answerTextPromise, cardsPromise]);
         const modelAnswer = answerResult.value;
-        // 通常の採点では空欄を除き、「空欄」では空欄だけを出す
-        const cards = cardsResult.value.filter(card => card.isBlank === isBlankMode);
+        // 通常の採点では空欄を除き、「空欄」のカードでは、送られた答案だけを出す
+        const cards = cardsResult.value.filter(card => (isBlankMode ? card.isBlank && card.blankSent : !card.isBlank));
         const hasOnlyBlanks = !isBlankMode && !cards.length && cardsResult.value.length > 0;
         const dataMs = Math.max(answerResult.ms, cardsResult.ms);
 
@@ -638,7 +638,7 @@ async function init() {
         });
     } catch (e) {
         if (isQuestionFullError(e) && isBlankMode) {
-            // メニューから開いたときに、別の問題の枠に入ってしまわないよう、移動せずに知らせる
+            // 別の問題の枠に入ってしまわないよう、移動せずに知らせる
             setAnswerGridMessage('「空欄」は、必要人数の採点者がそろっています', 'inbox');
             return;
         }
@@ -697,7 +697,7 @@ function renderGrid() {
             const card = grid.children[idx];
             updateAnswerCardClass(card, myScore, idx === selectedIndex);
         });
-        if (!isBlankMode) updateNextQuestionCard(grid.lastElementChild);
+        updateNextQuestionCard(grid.lastElementChild);
     } else {
         createdCards = true;
         grid.textContent = '';
@@ -705,8 +705,8 @@ function renderGrid() {
         answerCards.forEach((cardData, idx) => {
             fragment.appendChild(createAnswerCard(cardData, idx));
         });
-        if (!isBlankMode) fragment.appendChild(createNextQuestionCard());
-        grid.classList.toggle('has-next-card', !isBlankMode);
+        fragment.appendChild(createNextQuestionCard());
+        grid.classList.add('has-next-card');
         grid.appendChild(fragment);
     }
 
@@ -719,14 +719,14 @@ function renderGrid() {
     };
 }
 
-// ---- 次の問題へ進むカード(通常の採点だけ) ----
+// ---- 次の問題へ進むカード ----
 // 最後の答案の後ろに置く。最後の判定を間違えても直せるよう、完了にするのは、このカードで Enter を押すか、カードを押したとき。
 function gridItemCount() {
-    return answerCards.length + (isBlankMode || !answerCards.length ? 0 : 1);
+    return answerCards.length + (answerCards.length ? 1 : 0);
 }
 
 function isNextCardSelected() {
-    return !isBlankMode && answerCards.length > 0 && selectedIndex === answerCards.length;
+    return answerCards.length > 0 && selectedIndex === answerCards.length;
 }
 
 function createNextQuestionCard() {
@@ -744,7 +744,8 @@ function updateNextQuestionCard(card) {
     card.className = `answer-card next-question-card ${remaining ? 'has-remaining' : ''} ${selected ? 'selected' : ''}`;
     card.setAttribute('aria-selected', selected ? 'true' : 'false');
     card.tabIndex = selected ? 0 : -1;
-    const label = remaining ? `未採点 ${remaining}件` : '次の問題へ';
+    const isLastBlank = isBlankMode && !getNextBlankQuestion(blankSummary);
+    const label = remaining ? `未採点 ${remaining}件` : isLastBlank ? '採点を終える' : '次の問題へ';
     if (card.textContent !== label) card.textContent = label;
 }
 
@@ -757,6 +758,10 @@ async function goToNextQuestion() {
         const firstUnscored = answerCards.findIndex(card => myScores[card.entryId] === null);
         if (firstUnscored >= 0 && !isCompleted) {
             selectCard(firstUnscored, { focus: true });
+            return;
+        }
+        if (isBlankMode) {
+            await goToNextBlankQuestion();
             return;
         }
         if (!isCompleted) {
@@ -780,15 +785,15 @@ function updateProgressText(done, total) {
 
 const COMPLETED_NOTICE = 'この問題は採点を完了しているため、判定は変更できません。間違いに気づいたときは、管理者に「要確認」で最終判定を決めてもらってください。';
 
-// ---- 「空欄」の採点 ----
-// 元の問題を決める。番号がない・空欄のない番号のときは、自分がまだ終えていない最初の問題から。
+// ---- 「空欄」のカードの採点 ----
+// 元の問題を決める。番号がない・送られた答案のない番号のときは、自分がまだ終えていない最初の問題から。
 async function prepareBlankMode(projectPromise) {
     const [project, summary] = await Promise.all([projectPromise, CIQSupabaseAPI.listBlankSummary(projectId)]);
     if (!project) throw new Error('大会情報を取得できませんでした。ページを再読み込みして、もう一度お試しください。');
     slotQuestion = Number(project.question_count) + 1;
     blankSummary = summary;
     if (!blankSummary.length) {
-        setAnswerGridMessage('空欄の答案はありません', 'inbox');
+        setAnswerGridMessage('採点する答案はありません', 'inbox');
         return false;
     }
     if (!blankSummary.some(row => row.questionNumber === currentQ)) {
@@ -814,77 +819,42 @@ function getNextBlankQuestion(summary) {
 
 function updateBlankNav() {
     if (!isBlankMode) return;
-    const next = document.getElementById('blank-next-btn');
-    const remaining = answerCards.filter(card => myScores[card.entryId] === null).length;
-    const isLast = !getNextBlankQuestion(blankSummary);
-    const destination = isCompleted ? (isLast ? '採点ボードへ戻る' : '次へ') : (isLast ? '完了' : '次へ');
-    next.textContent = remaining && !isCompleted
-        ? (isLast ? '残りを×にして完了' : '残りを×にして次へ')
-        : destination;
-    next.disabled = blankNavBusy;
-    const previous = document.getElementById('blank-prev-btn');
-    previous.classList.toggle('u-hidden', !blankSummary.some(row => row.questionNumber < currentQ));
-    previous.disabled = blankNavBusy;
-    next.classList.remove('u-hidden');
+    document.getElementById('blank-prev-btn')
+        .classList.toggle('u-hidden', !blankSummary.some(row => row.questionNumber < currentQ));
 }
 
-async function finishBlankQuestion() {
-    if (blankNavBusy) return;
-    blankNavBusy = true;
-    updateBlankNav();
-    try {
-        // 押したばかりの判定を保存し終えてから、残りに × を付ける。
-        // 保存に失敗して未採点に戻った答案まで × にしないよう、そのときは進まない(失敗は知らせてある)
-        const judged = answerCards.filter(card => myScores[card.entryId] !== null);
-        await Promise.all(inFlightMarks);
-        if (judged.some(card => myScores[card.entryId] === null)) return;
-        if (!isCompleted) {
-            const remaining = answerCards.filter(card => myScores[card.entryId] === null).map(card => card.entryId);
-            if (remaining.length) {
-                await CIQSupabaseAPI.setBlankVotesWrong(projectId, currentQ, remaining);
-                remaining.forEach(entryId => { myScores[entryId] = 'wrong'; });
-                renderGrid();
-            }
-        }
-        const summary = await CIQSupabaseAPI.listBlankSummary(projectId);
-        const current = summary.find(row => row.questionNumber === currentQ);
-        if (!isCompleted && current && current.myVoted < current.blankCount) {
-            // 保存に失敗した判定がある、または、開いたあとに空欄の答案が増えた
-            showToast('まだ判定していない答案があります。もう一度確認してください。', 'warning', 6000);
-            setTimeout(() => location.reload(), 1500);
-            return;
-        }
-        const nextQuestion = getNextBlankQuestion(summary);
-        if (nextQuestion) {
-            openBlankQuestion(nextQuestion);
-            return;
-        }
-        if (isCompleted) {
-            location.href = 'judge.html';
-            return;
-        }
-        await CIQSupabaseAPI.completeQuestionScoring(projectId, slotQuestion);
-        isCompleted = true;
-        await navigateToNextScoringQuestion({ excludeCurrent: true });
-    } catch (e) {
-        showToast('採点を保存できませんでした。（詳細：' + errorDetail(e) + '）', 'error');
-        await refreshVotes().catch(() => {});
-    } finally {
-        blankNavBusy = false;
-        updateBlankNav();
+// 送られた答案の残っている次の問題へ進む。すべて終えていたら、「空欄」のカードの採点を完了にする
+async function goToNextBlankQuestion() {
+    const summary = await CIQSupabaseAPI.listBlankSummary(projectId);
+    const current = summary.find(row => row.questionNumber === currentQ);
+    if (!isCompleted && current && current.myVoted < current.blankCount) {
+        showToast('新しく送られた答案があります。読み込み直します。', 'info', 6000);
+        setTimeout(() => location.reload(), 1500);
+        return;
     }
+    const nextQuestion = getNextBlankQuestion(summary);
+    if (nextQuestion) {
+        openBlankQuestion(nextQuestion);
+        return;
+    }
+    if (isCompleted) {
+        location.href = 'judge.html';
+        return;
+    }
+    await CIQSupabaseAPI.completeQuestionScoring(projectId, slotQuestion);
+    isCompleted = true;
+    await navigateToNextScoringQuestion({ excludeCurrent: true });
 }
 
-document.getElementById('blank-next-btn')?.addEventListener('click', finishBlankQuestion);
 document.getElementById('blank-prev-btn')?.addEventListener('click', async () => {
-    if (blankNavBusy) return;
+    if (nextQuestionBusy) return;
     await Promise.all(inFlightMarks);
     const previous = blankSummary.filter(row => row.questionNumber < currentQ).pop();
     if (previous) openBlankQuestion(previous.questionNumber);
 });
 
 function mark(entryId, result) {
-    if (blankNavBusy || nextQuestionBusy) return Promise.resolve();
+    if (nextQuestionBusy) return Promise.resolve();
     const saving = saveMark(entryId, result);
     inFlightMarks.add(saving);
     return saving.finally(() => inFlightMarks.delete(saving));

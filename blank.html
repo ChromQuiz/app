@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src 'self'; img-src 'self' data: blob: https://*.supabase.co;">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="favicon.png?v=4">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <meta name="description" content="CIQ - クイズ大会の解答採点を支援するウェブプラットフォーム">
+    <title>CIQ - 空欄</title>
+    <script defer src="js/config.js?v=4"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
+    <script defer src="js/supabase_config.js?v=3"></script>
+    <script defer src="js/supabase_client.js?v=2"></script>
+    <script defer src="js/supabase_api.js?v=82"></script>
+    <script defer src="js/crypto.js"></script>
+    <script defer src="js/icons.js?v=10"></script>
+    <script defer src="js/ui.js?v=42"></script>
+    <script defer src="js/shared.js?v=7"></script>
+    <link rel="stylesheet" href="css/design_system.css?v=115">
+    <link rel="stylesheet" href="css/pages.css?v=213">
+</head>
+
+<body class="page-conflict">
+    <div class="fixed-header ops-focus-bar">
+        <div class="header-left">
+            <button class="back-nav-btn icon-only" id="blank-back-btn" type="button" aria-label="戻る" title="戻る"><span data-icon="chevron-left" aria-hidden="true"></span></button>
+        </div>
+        <div class="header-center">
+            <h1><span data-icon="inbox" aria-hidden="true"></span> 空欄</h1>
+        </div>
+        <div class="header-right">
+            <div class="counter" id="counter" role="status" aria-live="polite" aria-label="確認済みの問題数"><span data-icon="spinner" aria-hidden="true"></span> 読み込み中…</div>
+        </div>
+    </div>
+
+    <div class="blank-sections" id="blank-sections">
+        <div class="loading-state"><span data-icon="spinner" aria-hidden="true"></span> 読み込み中…</div>
+    </div>
+
+    <div class="kbd-hint conflict-kbd-hint" aria-hidden="true">
+        <span><kbd>Enter</kbd> 書いてある</span>
+        <span><kbd>←→</kbd> 移動</span>
+    </div>
+
+    <script defer src="js/blank.js?v=1"></script>
+</body>
+
+</html>

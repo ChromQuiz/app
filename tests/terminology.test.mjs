@@ -16,7 +16,7 @@ const BARE_QR = /(?<![A-Za-z0-9_])QR(?![A-Za-z0-9_])/;
 const FILES = [
   'admin.html', 'checkin.html', 'checkin_reader.html', 'entry.html', 'entry_list.html', 'help.html',
   'index.html', 'join.html', 'judge.html', 'my.html', 'question.html',
-  'conflict.html', 'terms.html', '404.html',
+  'conflict.html', 'blank.html', 'terms.html', '404.html',
   'js/admin.js', 'js/admin_settings.js', 'js/checkin.js', 'js/entry.js',
   'js/my.js', 'js/supabase_api.js', 'js/entry_list.js',
   'supabase/functions/check-in/index.ts',
@@ -60,7 +60,7 @@ describe('利用者に見える文言では「二次元コード」を使う', (
 });
 
 describe('言い回しの統一(2026-10-10)', () => {
-  const pages = ['help.html', 'admin.html', 'judge.html', 'index.html', 'entry.html', 'my.html', 'join.html', 'checkin.html', 'conflict.html', 'question.html', 'entry_list.html', 'terms.html'];
+  const pages = ['help.html', 'admin.html', 'judge.html', 'index.html', 'entry.html', 'my.html', 'join.html', 'checkin.html', 'conflict.html', 'blank.html', 'question.html', 'entry_list.html', 'terms.html'];
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
   it('利用者に見える文言では、「プロジェクト」ではなく「大会」を使う(ヘルプ以外のページ)', () => {

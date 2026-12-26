@@ -10,9 +10,9 @@ PDF generation, scan parsing, image cropping, and upload orchestration run in th
 - Pages made from photos were not checked. Shadows or blur can change the ink values.
 - When one corner marker is missing and its position is inferred, blank detection is skipped and every cell on that page stays in normal scoring.
 - With another scanner or setting, check again: set `localStorage.ciqUploadDebug = '1'` and read `loadAnswers:blankCells` in the console (ink per cell, mm²).
-- A written answer judged blank can only be rescued in the 「空欄」 screen. A blank judged written just stays in normal scoring.
+- A written answer judged blank can only be rescued in the 「空欄」 page (`blank.html`, admins only). Once sent to scoring it cannot be turned back into a blank; score it as wrong instead. A blank judged written just stays in normal scoring.
 - Answers imported before this feature have no blank flags. Import the PDF again to add them.
-- Start the 「空欄」 scoring after all answers are imported. Blanks added after it is completed have no votes and go to 要確認.
+- Sort blanks after all answers are imported if possible. Blanks added later appear in the 「空欄」 page as unchecked; sending more answers reopens the 「空欄」 card for scorers who had finished it.
 - Importing again does not change results that are already final.
 
 ## Scan Page Reading

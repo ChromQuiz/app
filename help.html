@@ -13,7 +13,7 @@
     <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=212">
+    <link rel="stylesheet" href="css/pages.css?v=213">
 </head>
 <body class="page-help">
     <div class="help-container" role="main">
@@ -191,7 +191,7 @@
                     <p>スキャンした答案のPDFを、「4 採点」で読み取ります。1ページが1人分で、用紙の受付番号を読み取って、参加者に結び付けます。PDFは、512MB以下、300ページ以下です。</p>
                     <p>受付番号が読めないページ(塗り忘れ、2つ以上の塗り、四隅のマーカーの欠けなど)、参加者が見つからないページ、同じ番号が重なるページは、飛ばして、ほかのページを保存します。終わったあとに、飛ばしたページが、ページ番号つきで一覧で出ます。番号の塗りや用紙を確認し、そのページだけスキャンし直して、もう一度読み取ってください。同じ受付番号を読み取り直すと、上書きされます。</p>
                     <p>読み取った答案は、同じ「4 採点」の一覧で確認できます。カードをクリックすると、画像が開きます。選択して、削除もできます。</p>
-                    <p>読み取るときに、何も書かれていない解答欄を「空欄」と判定します。空欄は、通常の採点には出ず、採点ボードの最後の「空欄」で、まとめて採点します。</p>
+                    <p>読み取るときに、何も書かれていない解答欄を「空欄」と判定します。空欄は、通常の採点には出ません。管理者が、メニューの「空欄」で確認します。</p>
                 </div></div>
             </div>
         </div>
@@ -213,13 +213,13 @@
 
             <div class="qa-item">
                 <button type="button" class="qa-question" id="qa-question-blank" aria-expanded="false" aria-controls="qa-answer-blank">
-                    空欄の答案を採点する
+                    空欄を確認する
                     <span data-icon="chevron-down" aria-hidden="true"></span>
                 </button>
                 <div class="qa-answer" id="qa-answer-blank" role="region" aria-labelledby="qa-question-blank" aria-hidden="true"><div class="qa-answer-inner">
-                    <p>空欄と判定された答案があると、採点ボードの最後の問題の後に、「空欄」が出ます。メニューの「空欄」からも開けます。必要人数は、ほかの問題と同じです。すべての答案を読み取ってから、始めてください。</p>
-                    <p>元の問題ごとに、模範解答と、空欄と判定された答案が並びます。書いてあるものだけに、正解・不正解・保留を付けて、「残りを×にして次へ」を押すと、残りに×が付いて、次の問題へ進みます。</p>
-                    <p>「空欄」の採点が終わるまで、空欄は不正解として数え、全問完了にはなりません。判定が割れたものと保留は、要確認に出ます。</p>
+                    <p>メニューの「空欄」に、空欄と判定された答案が、問題ごとに、模範解答と並んで出ます(管理者のみ)。すべての答案を読み取ってから、始めてください。</p>
+                    <p>何か書いてある答案があれば、押して「書いてある」にします。問題ごとのボタンを押すと、選んだ答案は採点に送られ、残りは×で確定します。</p>
+                    <p>送った答案は、採点ボードの最後の問題の後に出る「空欄」で、採点者が採点します。必要人数は、ほかの問題と同じです。確認と採点が終わるまで、空欄は不正解として数え、全問完了にはなりません。</p>
                 </div></div>
             </div>
 
@@ -276,7 +276,7 @@
                     <span data-icon="chevron-down" aria-hidden="true"></span>
                 </button>
                 <div class="qa-answer" id="qa-answer-20" role="region" aria-labelledby="qa-question-20" aria-hidden="true"><div class="qa-answer-inner">
-                    <p>「5 結果」で、全問が完了すると、「全問完了 — CSV出力できます」と出て、成績のCSVと、採点済みのPDFを出力できます。完了していない問題があると、出力できません(要確認や、空欄の採点が残っていないか確認してください)。</p>
+                    <p>「5 結果」で、全問が完了すると、「全問完了 — CSV出力できます」と出て、成績のCSVと、採点済みのPDFを出力できます。完了していない問題があると、出力できません(要確認や、空欄の確認や採点が残っていないか確認してください)。</p>
                     <p>「問題アナリティクス」では、正答率と、少人数だけが正解した問題を確認できます。「◯人以下をハイライト」の数を変えると、表示が変わります。正答率分析のCSVも出力できます。</p>
                     <p>CSVと採点済みPDFには、氏名が入ります。共有先を限定して、扱ってください。</p>
                 </div></div>

@@ -32,7 +32,7 @@ A detailed, checkable inventory of every feature (conditions, expected behavior,
 
 - Per-question scorer assignment.
 - Independent scoring votes.
-- Blank answers: cells judged blank at import are skipped in normal scoring, count as wrong for now, and are scored together in the 「空欄」 card after the last question (same number of scorers; splits go to 要確認).
+- Blank answers: cells judged blank at import are skipped in normal scoring and count as wrong for now. An admin sorts them per question in `blank.html`: real blanks are finalized as wrong, and written ones are sent to the 「空欄」 card after the last question, scored by the usual number of scorers (splits go to 要確認).
 - Conflict detection and admin resolution.
 - Final results, ranking (score, then first-half score — the first half of the questions, rounded down — then streak tie-breaks), CSV output, and graded PDF output.
 - Answers are scored before check-in too (entries that are registered or late); only checked-in entries are ranked, exported or disclosed, so someone checked in after scoring keeps their confirmed score.

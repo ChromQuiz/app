@@ -1317,6 +1317,7 @@ const CIQSupabaseAPI = {
                         cellPath: row.cell_path || null,
                         cellGenerationVersion: row.cell_generation_version || null,
                         isBlank: row.is_blank === true,
+                        blankSent: row.blank_sent === true,
                     };
                 })
                 .filter(card => card.entryId && card.entryNumber);
@@ -1702,15 +1703,26 @@ const CIQSupabaseAPI = {
     },
 
     // 空欄のうち、自分がまだ判定していないものに、まとめて不正解を付ける(すでに付けた判定は変わらない)
-    async setBlankVotesWrong(projectId, questionNumber, entryIds) {
+    // 「空欄」のページの一覧。isBlank は、未確認なら null、空欄なら true、採点に送ったものは false(管理者のみ)
+    async listBlankReviews(projectId) {
+        const rows = await selectAllRows((from, to) => this.client()
+            .rpc('list_blank_reviews', { p_project_id: projectId })
+            .range(from, to));
+        return rows.map(row => ({ ...mapReviewRow(row), isBlank: row.is_blank ?? null }));
+    },
+
+    // 1つの問題の空欄を見分けた結果を保存する。書いてあるものは「空欄」のカードへ送り、空欄は × で確定する(管理者のみ)
+    async reviewBlanks(projectId, questionNumber, writtenEntryIds, blankEntryIds) {
         const { data, error } = await this.client()
-            .rpc('set_blank_votes_wrong', {
+            .rpc('review_blanks', {
                 p_project_id: projectId,
                 p_question_number: questionNumber,
-                p_entry_ids: entryIds,
+                p_written_entry_ids: writtenEntryIds,
+                p_blank_entry_ids: blankEntryIds,
             });
         if (error) throw error;
-        return Number(data || 0);
+        const row = data?.[0] || {};
+        return { sentCount: Number(row.sent_count || 0), blankCount: Number(row.blank_count || 0) };
     },
 
     async listQuestionScorers(projectId) {
@@ -1757,7 +1769,7 @@ const CIQSupabaseAPI = {
             this.listQuestionScorers(projectId),
             this.listBlankSummary(projectId).catch(() => []),
         ]);
-        // 空欄の答案があれば、最後の問題の後に「空欄」(問題数 + 1 番の枠)がある
+        // 「空欄」のページから送られた答案があれば、最後の問題の後に「空欄」のカード(問題数 + 1 番の枠)がある
         const lastSlot = totalQuestions + (blanks.length ? 1 : 0);
 
         let mineQ = 0;
