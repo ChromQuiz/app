@@ -14,7 +14,6 @@
         const ANSWER_UPLOAD_DEBUG_VERSION = '2026-07-01-answer-upload-v6';
         const ANSWER_UPLOAD_DEBUG = localStorage.getItem('ciqUploadDebug') === '1';
         if (ANSWER_UPLOAD_DEBUG) console.info('[CIQ upload debug] admin_prep loaded', { version: ANSWER_UPLOAD_DEBUG_VERSION });
-        const ANSWER_SCAN_RENDER_SCALE = 1.9;
 
         function summarizeNumbers(numbers) {
             const clean = (numbers || [])
@@ -82,7 +81,7 @@
         async function buildLayoutConfig(qCount) {
             const qCols = 5;
             const pageWidth = 210, pageHeight = 297;
-            const config = { questionCount: qCount, columns: qCols, questionOrder: 'horizontal', scale: ANSWER_SCAN_RENDER_SCALE, tombo: [], markCells: [], answerRegions: [] };
+            const config = { questionCount: qCount, columns: qCols, questionOrder: 'horizontal', tombo: [], markCells: [], answerRegions: [] };
             const markerSize = 10, margin = 5;
             const markerPositions = [{ x: margin, y: margin, id: 0 }, { x: pageWidth - margin - markerSize, y: margin, id: 1 }, { x: margin, y: pageHeight - margin - markerSize, id: 2 }, { x: pageWidth - margin - markerSize, y: pageHeight - margin - markerSize, id: 3 }];
             
@@ -140,7 +139,7 @@
                 window.jsPDF = window.jspdf.jsPDF;
                 const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
                 const pageWidth = 210, pageHeight = 297;
-                const config = { questionCount: qCount, columns: qCols, questionOrder: 'horizontal', scale: ANSWER_SCAN_RENDER_SCALE, tombo: [], markCells: [], answerRegions: [] };
+                const config = { questionCount: qCount, columns: qCols, questionOrder: 'horizontal', tombo: [], markCells: [], answerRegions: [] };
                 const markerSize = 10, margin = 5;
                 // マーカー画像をcanvas経由でjsPDFに渡す（PNGデコーダ不具合 & JPEG劣化回避）
                 const markerPositions = [{ x: margin, y: margin, id: 0 }, { x: pageWidth - margin - markerSize, y: margin, id: 1 }, { x: margin, y: pageHeight - margin - markerSize, id: 2 }, { x: pageWidth - margin - markerSize, y: pageHeight - margin - markerSize, id: 3 }];
@@ -457,31 +456,16 @@
                     addMs(perfStats, 'pageRenderMs', stepStartedAt);
 
                     stepStartedAt = performance.now();
-                    let detectedResult = detectTombo(scanConfig.tombo);
-                    if (!detectedResult.error && detectedResult.markerMap[0] && detectedResult.markerMap[2]) {
-                        if (detectedResult.markerMap[0].y > detectedResult.markerMap[2].y) {
-                            const tc = document.createElement('canvas'); tc.width = workCanvas.width; tc.height = workCanvas.height;
-                            const tctx = tc.getContext('2d'); tctx.translate(tc.width, tc.height); tctx.rotate(Math.PI); tctx.drawImage(workCanvas, 0, 0);
-                            workCtx.clearRect(0, 0, workCanvas.width, workCanvas.height); workCtx.drawImage(tc, 0, 0);
-                            detectedResult = detectTombo(scanConfig.tombo);
-                        }
-                    }
-                    if (detectedResult.error) {
-                        const origData = workCtx.getImageData(0, 0, workCanvas.width, workCanvas.height);
-                        for (const angle of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
-                            const tc = document.createElement('canvas'); const isR = Math.abs(angle) === Math.PI / 2;
-                            tc.width = isR ? workCanvas.height : workCanvas.width; tc.height = isR ? workCanvas.width : workCanvas.height;
-                            const tctx = tc.getContext('2d'); tctx.translate(tc.width / 2, tc.height / 2); tctx.rotate(angle);
-                            tctx.drawImage(workCanvas, -workCanvas.width / 2, -workCanvas.height / 2);
-                            workCanvas.width = tc.width; workCanvas.height = tc.height; workCtx.drawImage(tc, 0, 0);
-                            const rr = detectTombo(scanConfig.tombo);
-                            if (!rr.error || rr.foundCount > detectedResult.foundCount) detectedResult = rr;
-                            if (!detectedResult.error) break;
-                            workCanvas.width = origData.width; workCanvas.height = origData.height; workCtx.putImageData(origData, 0, 0);
-                        }
+                    const detectedResult = detectTombo(scanConfig.tombo);
+                    const markerPoints = CIQScanReading.resolveMarkerPoints(detectedResult.markerMap);
+                    if (markerPoints.ok) {
+                        // 横向き・上下逆のページは、正しい向きに戻してから読む(解答欄の切り出しと空欄の判定も、この向きで行う)
+                        const turns = CIQScanReading.quarterTurns(markerPoints.points);
+                        const { width, height } = workCanvas;
+                        if (turns) rotateWorkCanvas(turns);
+                        markerPoints.points = markerPoints.points.map(point => CIQScanReading.rotatePoint(point, width, height, turns));
                     }
                     addMs(perfStats, 'pageDetectMs', stepStartedAt);
-
 
                     // 1ページの不備で全ページをやり直しにしない。飛ばして残りを保存し、最後に一覧で知らせる。
                     const skipPage = (reason) => {
@@ -489,7 +473,6 @@
                         page.cleanup?.();
                     };
                     // 四隅のマーカーは3個以上要る(3個なら残りを補う)。2個以下では位置が決まらないので、推測で読まない。
-                    const markerPoints = CIQScanReading.resolveMarkerPoints(detectedResult.markerMap);
                     if (!markerPoints.ok) {
                         skipPage(`四隅のマーカーを読み取れませんでした(見つかったのは${markerPoints.foundCount}個)`);
                         continue;
@@ -548,8 +531,8 @@
                     addMs(perfStats, 'imageEncodeMs', stepStartedAt);
                     perfStats.pages++;
                     perfStats.bytes += pageBlob?.size || 0;
-                    const answer = { page: i, entryNumber, cellRegions, tomboError: detectedResult.error, pageImage: pageBlob, pageWidth: workCanvas.width, earlyCells };
-                    scanAnswers.push({ page: i, entryNumber, tomboError: detectedResult.error });
+                    const answer = { page: i, entryNumber, cellRegions, pageImage: pageBlob, pageWidth: workCanvas.width, earlyCells };
+                    scanAnswers.push({ page: i, entryNumber });
                     await enqueueUpload(answer);
                     page.cleanup?.();
                 }
@@ -557,7 +540,7 @@
                 logUploadDebug('loadAnswers:scanComplete', {
                     scannedPages: scanAnswers.length,
                     detectedEntryNumbers: summarizeNumbers(scanAnswers.map(answer => answer.entryNumber)),
-                    tomboErrorPages: scanAnswers.filter(answer => answer.tomboError).map(answer => answer.page),
+                    skippedPages,
                 });
 
                 if (!scanAnswers.length) {
@@ -604,7 +587,7 @@
                 logPerf('answerUploadComplete', perfStats, { uploadFailures: uploadFailures.length });
                 setTimeout(() => { overlay.classList.remove('is-visible-flex'); }, 1000);
                 const skippedDetail = skippedPages.slice(0, 3).map(item => `p${item.page}: ${item.reason}`).join(' / ')
-                    + (skippedPages.length > 3 ? ` ほか${skippedPages.length - 3}ページ` : '');
+                    + (skippedPages.length > 3 ? ` / ほか ${skippedPages.slice(3).map(item => `p${item.page}`).join('、')}` : '');
                 if (uploadFailures.length) {
                     const detail = uploadFailures
                         .slice(0, 3)
@@ -613,7 +596,7 @@
                     showAdminToast(`${uploadFailures.length}件を保存できませんでした。（詳細：${detail}）`, 'error');
                 } else if (skippedPages.length) {
                     const saved = scanAnswers.length - uploadFailures.length;
-                    showAdminToast(`${saved}件の答案を保存しました。${skippedPages.length}ページは飛ばしました（${skippedDetail}）。そのページだけ撮り直して、もう一度読み込んでください。`, 'warning', 12000);
+                    showAdminToast(`${saved}件の答案を保存しました。${skippedPages.length}ページは飛ばしました（${skippedDetail}）。用紙を確認して、そのページだけ、もう一度読み込んでください。`, 'warning', 12000);
                 } else {
                     showAdminToast(`${scanAnswers.length}件の答案を保存しました。`, 'success');
                 }
@@ -653,6 +636,23 @@
             const foundCount = Object.keys(markerMap).length;
             return { points: detected, error: foundCount < 4, foundCount, markerMap };
         }
+
+        // 作業用キャンバスを、右へ90度ずつ turns 回まわす
+        function rotateWorkCanvas(turns) {
+            const copy = document.createElement('canvas');
+            copy.width = workCanvas.width; copy.height = workCanvas.height;
+            copy.getContext('2d').drawImage(workCanvas, 0, 0);
+            const sideways = turns % 2 === 1;
+            workCanvas.width = sideways ? copy.height : copy.width;
+            workCanvas.height = sideways ? copy.width : copy.height;
+            workCtx.save();
+            workCtx.translate(workCanvas.width / 2, workCanvas.height / 2);
+            workCtx.rotate(turns * Math.PI / 2);
+            workCtx.drawImage(copy, -copy.width / 2, -copy.height / 2);
+            workCtx.restore();
+            copy.width = 0; copy.height = 0;
+        }
+
         function calcPerspectiveTransform(src, dst) {
             if (src.length < 4 || dst.length < 4) return null;
             const A = [], b = [];

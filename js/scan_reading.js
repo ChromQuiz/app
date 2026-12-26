@@ -23,6 +23,21 @@
         return { ok: true, foundCount: found.length, points, inferredId };
     }
 
+    // 正しい向きにするために、右へ90度ずつ何回まわすか。points は resolveMarkerPoints の四隅(左上・右上・左下・右下)
+    function quarterTurns(points) {
+        const dx = points[1].x - points[0].x, dy = points[1].y - points[0].y;
+        if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 0 : 2;
+        return dy > 0 ? 3 : 1;
+    }
+
+    // 幅 width・高さ height の画像を右へ90度ずつ turns 回まわしたとき、点が移る先
+    function rotatePoint(point, width, height, turns) {
+        if (turns === 1) return { x: height - point.y, y: point.x };
+        if (turns === 2) return { x: width - point.x, y: height - point.y };
+        if (turns === 3) return { x: point.y, y: width - point.x };
+        return { x: point.x, y: point.y };
+    }
+
     function isPoint(p) {
         return !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
     }
@@ -155,7 +170,7 @@
         return Math.min(Math.max(scale, 0.2), 8);
     }
 
-    const api = { resolveMarkerPoints, readDigitRow, decideEntryNumber, pickMarkerCenters, closeThinLines, renderScaleFor, THIN_LINE_MM, MIN_FILL_GAP, BLANK_GAP, MAX_SECOND_RATIO };
+    const api = { resolveMarkerPoints, quarterTurns, rotatePoint, readDigitRow, decideEntryNumber, pickMarkerCenters, closeThinLines, renderScaleFor, THIN_LINE_MM, MIN_FILL_GAP, BLANK_GAP, MAX_SECOND_RATIO };
     root.CIQScanReading = api;
     if (typeof window !== 'undefined') window.CIQScanReading = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

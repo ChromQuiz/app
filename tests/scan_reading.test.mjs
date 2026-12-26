@@ -138,3 +138,22 @@ describe('renderScaleFor', () => {
     expect(R.renderScaleFor(undefined, 100, 1.9)).toBe(1.9);
   });
 });
+
+describe('page orientation', () => {
+  const upright = [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 10, y: 190 }, { x: 90, y: 190 }];
+  const rotateAll = (points, width, height, turns) => points.map(p => R.rotatePoint(p, width, height, turns));
+
+  it('leaves an upright page as it is', () => {
+    expect(R.quarterTurns(upright)).toBe(0);
+  });
+
+  it('turns pages scanned at 90, 180 and 270 degrees back upright', () => {
+    for (const turned of [1, 2, 3]) {
+      const scanned = rotateAll(upright, 100, 200, turned);
+      const [width, height] = turned % 2 ? [200, 100] : [100, 200];
+      const turns = R.quarterTurns(scanned);
+      expect(turns).toBe(4 - turned);
+      expect(rotateAll(scanned, width, height, turns)).toEqual(upright);
+    }
+  });
+});
