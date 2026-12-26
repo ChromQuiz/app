@@ -8,7 +8,7 @@ let totalQuestions = 100;
 let requiredScorers = 3;
 let currentMemberId = '';
 let memberNameMap = {};
-// 空欄と判定された答案があるとき、最後の問題の後に「空欄」のカードを1つ足す(採点の枠は「問題数 + 1」番)
+// 管理者が「空欄」のページから送った答案があるとき、最後の問題の後に「空欄」のカードを1つ足す(採点の枠は「問題数 + 1」番)
 let hasBlankSlot = false;
 
 function lastSlotNumber() {
@@ -130,7 +130,8 @@ async function initializeApp() {
 
     if (scorerRole === 'admin') {
         document.getElementById('admin-menu-home')?.classList.remove('u-hidden');
-        // 要確認の解決は管理者だけ。採点者には出さない。
+        // 空欄の確認と、要確認の解決は、管理者だけ。採点者には出さない。
+        document.getElementById('admin-menu-blank')?.classList.remove('u-hidden');
         document.getElementById('admin-menu-conflict')?.classList.remove('u-hidden');
     }
 

@@ -14,13 +14,13 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=81"></script>
+    <script defer src="js/supabase_api.js?v=82"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
     <script defer src="js/shared.js?v=7"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=212">
+    <link rel="stylesheet" href="css/pages.css?v=213">
 </head>
 
 <body class="page-judge">
@@ -53,7 +53,7 @@
             <button class="u-hidden menu-item" id="admin-menu-home" data-nav-target="admin.html">
                 <span data-icon="gauge" aria-hidden="true"></span> 運営ホーム
             </button>
-            <button class="menu-item" data-nav-target="question.html?blank">
+            <button class="u-hidden menu-item" id="admin-menu-blank" data-nav-target="blank.html">
                 <span data-icon="inbox" aria-hidden="true"></span> 空欄
             </button>
             <button class="u-hidden menu-item" id="admin-menu-conflict" data-nav-target="conflict.html">
@@ -108,7 +108,7 @@
         <div class="q-grid" id="q-grid" role="grid" aria-label="問題一覧"></div>
     </main>
 
-    <script defer src="js/judge.js?v=26"></script>
+    <script defer src="js/judge.js?v=27"></script>
 </body>
 
 </html>

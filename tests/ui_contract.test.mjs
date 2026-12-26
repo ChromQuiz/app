@@ -6,6 +6,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const PRODUCTION_PAGES = [
   '404.html',
   'admin.html',
+  'blank.html',
   'checkin.html',
   'checkin_reader.html',
   'conflict.html',

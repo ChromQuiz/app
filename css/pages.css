@@ -2916,17 +2916,12 @@ body.page-question .answer-grid.has-next-card {
   color: var(--ink-2);
 }
 
-body.page-question.is-blank-mode .next-question-hint {
-  display: none;
-}
-
-/* 「空欄」の採点: 「前の問題」は左端、「残りを×にして次へ」は「保留」の横に置く */
-.action-bar .blank-prev-btn,
-.action-bar .blank-next-btn {
+/* 「空欄」のカードの採点: 「前の問題」は左端に置く */
+.action-bar .blank-prev-btn {
   white-space: nowrap;
 }
 
-/* 1列に並ばない幅では、判定の3つを上の段、「前の問題」と「次へ」を下の段に置く */
+/* 1列に並ばない幅では、判定の3つを上の段、「前の問題」を下の段に置く */
 @media (max-width: 760px) {
   body.page-question.is-blank-mode .action-bar {
     flex-wrap: wrap;
@@ -2940,11 +2935,6 @@ body.page-question.is-blank-mode .next-question-hint {
   body.page-question.is-blank-mode .action-bar .blank-prev-btn {
     flex: 0 0 auto;
     order: 1;
-  }
-
-  body.page-question.is-blank-mode .action-bar .blank-next-btn {
-    flex: 1 1 50%;
-    order: 2;
   }
 
   body.page-question.is-blank-mode .answer-grid {
@@ -3014,6 +3004,48 @@ body.page-conflict .conflict-section .conflict-grid {
 .conflict-card .votes-mini {
   gap: var(--sp-2);
   padding: 0 var(--sp-1) var(--sp-1);
+}
+
+/* 「空欄」のページ(blank.html): 要確認と同じカードを、問題ごとに区切って並べる */
+.blank-card {
+  cursor: pointer;
+}
+
+.blank-sections .blank-card:not(.is-written, .wrong) {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.blank-sections .conflict-section-title {
+  padding-left: calc(var(--sp-4) + env(safe-area-inset-left));
+}
+
+.blank-card-state {
+  flex: 0 0 auto;
+  color: var(--ink-2);
+}
+
+.blank-card.is-written .blank-card-state {
+  color: var(--warn-600);
+  font-weight: 600;
+}
+
+.blank-section-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: min(var(--container-wide), calc(100vw - var(--wide-gutter)));
+  margin: var(--sp-3) auto 0;
+  padding: 0 calc(var(--sp-4) + env(safe-area-inset-right)) 0 calc(var(--sp-4) + env(safe-area-inset-left));
+}
+
+.blank-sections {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 700px) {
+  .blank-section-actions .btn {
+    width: 100%;
+  }
 }
 
 @media (min-width: 769px) {

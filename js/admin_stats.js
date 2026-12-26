@@ -86,7 +86,7 @@
             confirmation.forEach((row) => {
                 if (row.confirmed) confirmedCount++;
                 else if (row.completedScorers >= row.requiredScorers && row.unresolvedConflicts > 0) conflictCount++;
-                // 要確認はなく、最後の「空欄」の採点だけが残っている問題
+                // 要確認はなく、空欄の確認(「空欄」のページ)か、送った答案の採点だけが残っている問題
                 else if (row.completedScorers >= row.requiredScorers) blankCount++;
                 else if (row.joinedScorers > 0) inprogressCount++;
                 else untouchedCount++;
@@ -136,7 +136,7 @@
                 if (pdfB) pdfB.disabled = false;
             } else { 
                 setCsvStatus(csvS, 'notready', 'circle-xmark', dataLoaded
-                    ? `完了していない問題があります（${confirmedCount} / ${totalQuestions} 完了）${blankCount ? `。うち${blankCount}問は、採点ボードの「空欄」の採点が残っています` : ''}`
+                    ? `完了していない問題があります（${confirmedCount} / ${totalQuestions} 完了）${blankCount ? `。うち${blankCount}問は、空欄の確認か、「空欄」のカードの採点が残っています` : ''}`
                     : '集計データを読み込めなかったため、出力できません。結果タブを開き直してください');
                 csvB.disabled = true;
                 const pdfB2 = document.getElementById('graded-pdf-btn');

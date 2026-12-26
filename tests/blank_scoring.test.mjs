@@ -6,7 +6,8 @@ const read = path => readFileSync(resolve(import.meta.dirname, '..', path), 'utf
 const question = read('js/question.js');
 const api = read('js/supabase_api.js');
 const judge = read('js/judge.js');
-const sql = read('supabase/migrations/202612260001_blank_answers.sql');
+const blank = read('js/blank.js');
+const sql = read('supabase/migrations/202612260002_blank_reviews.sql');
 
 // ブラウザのファイルから関数を1つ取り出して、そのまま動かす
 function extract(source, header) {
@@ -50,10 +51,10 @@ describe('採点ボードの「空欄」', () => {
 });
 
 describe('メニューの「空欄」', () => {
-  it('管理画面と採点ボードのメニューから、役割に関係なく開ける', () => {
-    for (const page of ['admin.html', 'judge.html']) {
-      expect(read(page)).toMatch(/<button class="menu-item" data-nav-target="question\.html\?blank">[\s\S]{0,90}空欄/);
-    }
+  it('「空欄」のページを開く。採点ボードでは、管理者にだけ出す', () => {
+    expect(read('admin.html')).toMatch(/<button class="menu-item" data-nav-target="blank\.html">[\s\S]{0,90}空欄/);
+    expect(read('judge.html')).toMatch(/<button class="u-hidden menu-item" id="admin-menu-blank" data-nav-target="blank\.html">[\s\S]{0,90}空欄/);
+    expect(judge).toMatch(/getElementById\('admin-menu-blank'\)\?\.classList\.remove\('u-hidden'\)/);
   });
 
   it('必要人数がそろっているときは、別の問題へ移らずに知らせる', () => {
@@ -63,16 +64,12 @@ describe('メニューの「空欄」', () => {
 });
 
 describe('採点画面', () => {
-  it('通常の採点では空欄を除き、「空欄」では空欄だけを出す', () => {
-    expect(question).toMatch(/cardsResult\.value\.filter\(card => card\.isBlank === isBlankMode\)/);
+  it('通常の採点では空欄を除き、「空欄」のカードでは送られた答案だけを出す', () => {
+    expect(question).toContain('(isBlankMode ? card.isBlank && card.blankSent : !card.isBlank)');
   });
 
   it('全員が空欄の問題は、完了にして次へ進む', () => {
     expect(question).toMatch(/if \(hasOnlyBlanks\) \{[\s\S]*?completeQuestionScoring\(projectId, slotQuestion\);\s*await navigateToNextScoringQuestion/);
-  });
-
-  it('残りに × を付ける前に、保存中の判定を待つ', () => {
-    expect(question).toMatch(/await Promise\.all\(inFlightMarks\);[\s\S]*?setBlankVotesWrong/);
   });
 
   it('空欄の印を、答案と一緒に保存する', () => {
@@ -82,8 +79,7 @@ describe('採点画面', () => {
 
 describe('データベースの権限', () => {
   it('新しい関数は、匿名では呼べない', () => {
-    for (const name of ['is_blank_cell', 'blank_cell_rows', 'scoring_slot', 'list_question_answer_cards',
-      'list_blank_summary', 'set_blank_votes_wrong', 'question_confirmation_rows', 'list_question_confirmation']) {
+    for (const name of ['sent_blank_rows', 'scoring_slot', 'list_blank_reviews', 'review_blanks', 'list_question_answer_cards']) {
       expect(sql, name).toMatch(new RegExp(`revoke all on function public\\.${name}\\([^)]*\\) from public, anon`));
       expect(sql, name).not.toMatch(new RegExp(`grant execute on function public\\.${name}\\([^)]*\\) to [^;]*anon`));
     }
@@ -102,7 +98,7 @@ describe('次の問題へ進むカード', () => {
       selectCard: index => calls.push(`select ${index}`),
       CIQSupabaseAPI: { completeQuestionScoring: async () => { calls.push('complete'); } },
       navigateToNextScoringQuestion: async () => { calls.push('next'); },
-      showToast: () => calls.push('toast'), errorDetail: String, projectId: 'p', slotQuestion: 1,
+      showToast: () => calls.push('toast'), errorDetail: String, projectId: 'p', slotQuestion: 1, isBlankMode: false,
     };
     await new Function(...Object.keys(deps), 'isCompleted', `let nextQuestionBusy = false; ${body}; return goToNextQuestion();`)(...Object.values(deps), completed);
     return calls;
@@ -140,7 +136,7 @@ function savingHarness({ setScoreVote, refreshVotes = async () => {} }) {
     CIQSupabaseAPI: { setScoreVote }, refreshVotes, myScores: state.myScores, inFlightMarks: state.inFlightMarks,
     showToast: message => state.toasts.push(message), errorDetail: String, renderGrid: () => {},
     pendingWrites: {}, latestMarks: new Map(), voteWrites: new Map(), COMPLETED_NOTICE: '', projectId: 'p', currentQ: 1,
-    isCompleted: false, blankNavBusy: false, nextQuestionBusy: false,
+    isCompleted: false, nextQuestionBusy: false,
   };
   state.mark = new Function(...Object.keys(deps), `${question.slice(from, to)}; return mark;`)(...Object.values(deps));
   return state;
@@ -169,22 +165,45 @@ describe('判定の保存', () => {
   });
 });
 
-describe('「残りを×にして次へ」', () => {
-  it('保存に失敗した判定を、× に変えない', async () => {
+describe('「空欄」のカードで、次の問題へ進む', () => {
+  const run = async (summary, completed = false) => {
     const calls = [];
-    const myScores = { a: 'correct', b: null };
     const deps = {
-      inFlightMarks: [Promise.resolve().then(() => { myScores.a = null; })], myScores, answerCards: [{ entryId: 'a' }, { entryId: 'b' }],
-      updateBlankNav: () => {}, renderGrid: () => {}, showToast: () => {}, errorDetail: String, refreshVotes: async () => {},
-      getNextBlankQuestion: () => 0, openBlankQuestion: () => {}, navigateToNextScoringQuestion: async () => calls.push('next'),
-      CIQSupabaseAPI: {
-        setBlankVotesWrong: async (_p, _q, ids) => calls.push(`wrong ${ids}`),
-        listBlankSummary: async () => [], completeQuestionScoring: async () => calls.push('complete'),
-      },
-      projectId: 'p', currentQ: 1, slotQuestion: 101, blankNavBusy: false, isCompleted: false,
+      CIQSupabaseAPI: { listBlankSummary: async () => summary, completeQuestionScoring: async (_p, slot) => { calls.push(`complete ${slot}`); } },
+      openBlankQuestion: q => calls.push(`open ${q}`), navigateToNextScoringQuestion: async () => { calls.push('next'); },
+      showToast: () => calls.push('toast'), setTimeout: () => {}, location: {}, projectId: 'p', currentQ: 3, slotQuestion: 101,
     };
-    const body = extract(question, 'async function finishBlankQuestion()');
-    await new Function(...Object.keys(deps), `${body}; return finishBlankQuestion();`)(...Object.values(deps));
-    expect(calls).toEqual([]);
+    const body = extract(question, 'function getNextBlankQuestion(summary)') + extract(question, 'async function goToNextBlankQuestion()');
+    await new Function(...Object.keys(deps), 'isCompleted', `${body}; return goToNextBlankQuestion();`)(...Object.values(deps), completed);
+    return calls;
+  };
+  const row = (questionNumber, blankCount, myVoted) => ({ questionNumber, blankCount, myVoted });
+
+  it('残りの問題があれば開き、すべて終えたら完了にする', async () => {
+    expect(await run([row(3, 1, 1), row(5, 2, 0)])).toEqual(['open 5']);
+    expect(await run([row(3, 1, 1), row(5, 2, 2)])).toEqual(['complete 101', 'next']);
+  });
+
+  it('開いている間に送られた答案が未判定なら、進まずに読み込み直す', async () => {
+    expect(await run([row(3, 2, 1)])).toEqual(['toast']);
+  });
+});
+
+describe('「空欄」のページ', () => {
+  const plan = (rows, written) => new Function('questionRows', 'written',
+    `const rowKey = row => \`\${row.q}:\${row.entryId}\`; ${extract(blank, 'function planReview(questionRows, written)')}; return planReview(questionRows, written);`)(rows, new Set(written));
+  const row = (entryId, isBlank) => ({ q: 1, entryId, isBlank });
+
+  it('選んだ答案だけを採点に送り、未確認の残りを × にする', () => {
+    expect(plan([row('a', null), row('b', null), row('c', null)], ['1:b'])).toEqual({ writtenIds: ['b'], blankIds: ['a', 'c'] });
+  });
+
+  it('× にした答案は、選び直したときだけ送る。送った答案は変えない', () => {
+    expect(plan([row('a', true), row('b', true), row('c', false)], ['1:a', '1:c'])).toEqual({ writtenIds: ['a'], blankIds: [] });
+  });
+
+  it('管理者だけが開け、ほかの採点者の判定は出さない', () => {
+    expect(blank).toMatch(/requireAuth\(\{ requireAdmin: true \}\)/);
+    expect(blank).not.toMatch(/votes/);
   });
 });
