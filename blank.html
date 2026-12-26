@@ -21,7 +21,7 @@
     <script defer src="js/ui.js?v=42"></script>
     <script defer src="js/shared.js?v=7"></script>
     <link rel="stylesheet" href="css/design_system.css?v=115">
-    <link rel="stylesheet" href="css/pages.css?v=213">
+    <link rel="stylesheet" href="css/pages.css?v=214">
 </head>
 
 <body class="page-conflict">
@@ -46,7 +46,14 @@
         <span><kbd>←→</kbd> 移動</span>
     </div>
 
-    <script defer src="js/blank.js?v=1"></script>
+    <!-- スマートフォンだけ。広い画面では、カードを押すか Enter と、問題ごとのボタンを使う -->
+    <div class="action-bar blank-action-bar u-hidden" id="blank-action-bar" role="toolbar" aria-label="空欄の確認">
+        <button class="btn secondary" id="blank-empty-btn" type="button">空欄</button>
+        <button class="btn secondary" id="blank-written-btn" type="button">書いてある</button>
+        <button class="btn blank-decide-btn" id="blank-decide-btn" type="button"></button>
+    </div>
+
+    <script defer src="js/blank.js?v=2"></script>
 </body>
 
 </html>

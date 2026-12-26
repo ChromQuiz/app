@@ -91,6 +91,21 @@ function updateSection(questionNumber) {
     const button = section.querySelector('.blank-section-btn');
     button.textContent = reviewButtonLabel(plan);
     button.disabled = isSaving || !(plan.writtenIds.length + plan.blankIds.length);
+    updateActionBar();
+}
+
+// 下に固定したボタン(スマートフォン)。いま選んでいる答案と、その問題を対象にする
+function updateActionBar() {
+    const row = rows[selectedIndex];
+    document.getElementById('blank-action-bar').classList.toggle('u-hidden', !row);
+    if (!row) return;
+    const isWritten = writtenKeys.has(rowKey(row));
+    document.getElementById('blank-empty-btn').setAttribute('aria-pressed', String(row.isBlank !== false && !isWritten));
+    document.getElementById('blank-written-btn').setAttribute('aria-pressed', String(row.isBlank === false || isWritten));
+    const plan = planReview(rows.filter(item => item.q === row.q), writtenKeys);
+    const button = document.getElementById('blank-decide-btn');
+    button.textContent = `第${row.q}問: ${reviewButtonLabel(plan)}`;
+    button.disabled = isSaving || !(plan.writtenIds.length + plan.blankIds.length);
 }
 
 function createCard(row, index) {
@@ -167,15 +182,26 @@ function render() {
 }
 
 function toggleWritten(row) {
+    setWritten(row, !writtenKeys.has(rowKey(row)));
+}
+
+function setWritten(row, isWritten) {
     if (isSaving) return;
     if (row.isBlank === false) {
         showToast('採点に送った答案は、空欄に戻せません。書いていなければ、採点で不正解を付けてください。', 'info', 6000);
         return;
     }
-    const key = rowKey(row);
-    if (writtenKeys.has(key)) writtenKeys.delete(key);
-    else writtenKeys.add(key);
+    if (isWritten) writtenKeys.add(rowKey(row));
+    else writtenKeys.delete(rowKey(row));
     updateSection(row.q);
+}
+
+// 下のボタンで見分けたら、同じ問題の次の答案へ移る。最後の答案では、決めるボタンを押せるよう、そのまま残る
+function judgeSelected(isWritten) {
+    const row = rows[selectedIndex];
+    if (!row || isSaving) return;
+    setWritten(row, isWritten);
+    if (rows[selectedIndex + 1]?.q === row.q) selectCard(selectedIndex + 1);
 }
 
 async function saveQuestion(questionNumber) {
@@ -223,14 +249,16 @@ function selectCard(index, options = {}) {
     const card = cards[index];
     if (!card) return;
     updateCard(card);
+    updateActionBar();
     if (options.focus && document.activeElement !== card) card.focus({ preventScroll: true });
     scrollIntoReview(options.section ? card.closest('section') : card, options.section);
 }
 
 function scrollIntoReview(element, alignTop) {
     const topLimit = document.querySelector('.fixed-header').getBoundingClientRect().bottom + 16;
-    const hint = document.querySelector('.kbd-hint').getBoundingClientRect();
-    const bottomLimit = (hint.height ? hint.top : window.innerHeight) - 16;
+    const bottomLimit = [...document.querySelectorAll('.kbd-hint, .action-bar')]
+        .map(el => el.getBoundingClientRect())
+        .reduce((limit, rect) => (rect.height ? Math.min(limit, rect.top) : limit), window.innerHeight) - 16;
     const rect = element.getBoundingClientRect();
     if (alignTop || rect.top < topLimit) window.scrollBy({ top: rect.top - topLimit, behavior: 'auto' });
     else if (rect.bottom > bottomLimit) window.scrollBy({ top: rect.bottom - bottomLimit, behavior: 'auto' });
@@ -350,6 +378,11 @@ document.addEventListener('keydown', (event) => {
     selectCard(Math.min(rows.length - 1, Math.max(0, selectedIndex + steps[event.key]())), { focus: true });
 });
 
+document.getElementById('blank-empty-btn').addEventListener('click', () => judgeSelected(false));
+document.getElementById('blank-written-btn').addEventListener('click', () => judgeSelected(true));
+document.getElementById('blank-decide-btn').addEventListener('click', () => {
+    if (rows[selectedIndex]) saveQuestion(rows[selectedIndex].q);
+});
 document.getElementById('blank-back-btn').addEventListener('click', () => navigateBack(opsBackTarget()));
 
 init();
