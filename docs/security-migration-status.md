@@ -1467,3 +1467,14 @@ Evidence:
 Rollback: 前の定義は 202612260001 にある。戻すときは、新しい migration で作り直す（set_blank_votes_wrong はこの変更で消した）。
 Notes   : 空欄と判定された答案は、管理者が見分けるまで採点できない。見分けた結果は blank_reviews に残る。
 ```
+
+## 未採点のまま完了させない（2026-12-27・親計画外）
+```
+Status  : Done — 2026-12-27（本番 CIQ-tokyo に適用済み。画面は PR #274）
+Evidence:
+  - Migration  : 202612270001_require_all_votes_to_complete.sql（Management API で、適用履歴の記録と同じ取引で適用。適用前の未適用分は、この1件だけ）
+  - 定義       : 適用前の関数は 202612260002 と、適用後の関数はこのファイルと一致。実行権限は変わらない（authenticated / service_role）。
+  - データ     : 適用の前後で、全大会のエントリー・大会の設定・判定・確定は変わらない。
+  - 未確認     : 本番での db_behavior.sql（手元の PostgreSQL 16 では 218/218）。
+Rollback: 前の定義は 202612260002 にある。戻すときは、新しい migration で作り直す。
+```
