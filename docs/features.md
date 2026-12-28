@@ -47,3 +47,4 @@ A detailed, checkable inventory of every feature (conditions, expected behavior,
 
 - Supabase Database/Auth/Storage/Realtime/Edge Functions.
 - Brevo-first email delivery through Edge Functions, with SES fallback support.
+- Owners/admins can email the 成績照会 notice to checked-in participants from the results tab (manual only; `send-email` type `disclosure_notices`).

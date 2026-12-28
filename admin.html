@@ -13,7 +13,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.min.js" integrity="sha384-fx4y4cDx8NYfissnVzdGJY3yVXWY3rn5ab5HTUjpvgT35oDiyAbjjqnLhnRmESNE" crossorigin="anonymous"></script>
     <script defer src="js/supabase_config.js?v=3"></script>
     <script defer src="js/supabase_client.js?v=2"></script>
-    <script defer src="js/supabase_api.js?v=82"></script>
+    <script defer src="js/supabase_api.js?v=83"></script>
     <script defer src="js/crypto.js"></script>
     <script defer src="js/icons.js?v=10"></script>
     <script defer src="js/ui.js?v=42"></script>
@@ -495,6 +495,15 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="phase-subblock">
+                            <div class="period-heading">成績照会のお知らせのメール</div>
+                            <p class="hint">受付済みの人に、成績照会の開始をメールで知らせます。一度送った人には、二度送りません。</p>
+                            <p class="hint" id="disclosure-notice-count">読み込み中…</p>
+                            <div class="phase-actions">
+                                <button type="button" class="btn" id="disclosure-notice-btn" disabled data-action="send-disclosure-notices">お知らせのメールを送る</button>
+                            </div>
+                            <div class="page-msg" id="disclosure-notice-msg" role="status" aria-live="polite"></div>
+                        </div>
                     </div>
 
                     <div class="phase-block u-relative-layer">
@@ -857,13 +866,13 @@
     </div>
 
     <script defer src="js/email_restore.js?v=2"></script>
-    <script defer src="js/admin.js?v=82"></script>
+    <script defer src="js/admin.js?v=83"></script>
     <script defer src="js/upload_validation.js?v=7"></script>
     <script defer src="js/blank_detector.js?v=1"></script>
     <script defer src="js/admin_scan.js?v=27"></script>
     <script defer src="js/admin_stats.js?v=33"></script>
     <script defer src="js/admin_graded_pdf.js?v=16"></script>
     <script defer src="js/entry_profile_history.js?v=2"></script>
-    <script defer src="js/admin_settings.js?v=78"></script>
+    <script defer src="js/admin_settings.js?v=79"></script>
 </body>
 </html>
