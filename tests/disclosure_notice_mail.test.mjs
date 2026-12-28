@@ -88,13 +88,14 @@ describe('send-email: disclosure_notices', () => {
     expect(sent.map((m) => m.to)).toEqual(['a@example.com', 'b@example.com']);
     expect(sent[0].subject).toBe('【CIQ the 13th】成績照会のお知らせ（No.001）');
     expect(sent[0].text).toBe([
-      'CIQ the 13th — 成績照会を開始しました。マイエントリーにログインすると、成績を確認できます。',
+      'CIQ the 13thにご参加いただき、ありがとうございました。',
+      '成績照会を開始しました。点数と順位を、マイエントリーからご覧いただけます。',
       '受付番号：001',
-      '照会期限：2098年12月31日 23:59',
+      '照会期間：2098年12月31日 23:59まで',
       'マイエントリー：https://chromquiz.github.io/app/my.html?pid=ciq13',
     ].join('\n'));
     expect(sent[0].html).toContain('href="https://chromquiz.github.io/app/my.html?pid=ciq13"');
-    expect(sent[0].html).toContain('照会期限');
+    expect(sent[0].html).toContain('照会期間');
     expect(JSON.stringify(r.json)).not.toContain('@example.com');
     expect(db.tables.email_events.filter((e) => e.template === 'disclosure_notice' && e.status === 'sent')).toHaveLength(2);
   });
@@ -102,8 +103,8 @@ describe('send-email: disclosure_notices', () => {
   it('照会期間の終了が未設定なら、期限の行を出さない', async () => {
     const { ask, sent } = await setup({ project: { disclosure_period_end: null } });
     await ask();
-    expect(sent[0].text).not.toContain('照会期限');
-    expect(sent[0].html).not.toContain('照会期限');
+    expect(sent[0].text).not.toContain('照会期間');
+    expect(sent[0].html).not.toContain('照会期間');
   });
 
   it('参加者が成績を見られないあいだは、送らない(409)', async () => {

@@ -334,24 +334,28 @@ function nameReentryRequest(data: Record<string, unknown>): EmailTemplate {
   };
 }
 
-// 成績照会のお知らせ。点数と順位は載せない(マイエントリーにログインして見る)。期間の終了が未設定なら、期限の行は出さない。
+// 成績照会のお知らせ。見るかどうかは本人の自由なので、お願いや期限の注意の形にしない。
+// 点数と順位は載せない(マイエントリーにログインして見る)。期間の終了が未設定なら、照会期間の行は出さない。
 function disclosureNotice(data: Record<string, unknown>): EmailTemplate {
   const name = projectName(data);
   const entryNumber = String(data.entryNumber || '');
   const deadline = String(data.deadline || '');
   const myUrl = String(data.myUrl || '');
-  const message = '成績照会を開始しました。マイエントリーにログインすると、成績を確認できます。';
+  const thanks = `${name}にご参加いただき、ありがとうございました。`;
+  const message = '成績照会を開始しました。点数と順位を、マイエントリーからご覧いただけます。';
   const rows: Array<[string, string]> = [['受付番号', entryNumber]];
-  if (deadline) rows.push(['照会期限', deadline]);
+  if (deadline) rows.push(['照会期間', `${deadline}まで`]);
   return {
     subject: `【${name}】成績照会のお知らせ（No.${entryNumber}）`,
     html: mailShell(name, `
+      ${mailText(thanks)}
       ${mailText(message, 'margin-bottom:16px;')}
       ${mailRows(rows)}
       ${mailButtons('マイエントリー', myUrl)}
     `),
     text: [
-      `${name} — ${message}`,
+      thanks,
+      message,
       ...rows.map(([label, value]) => `${label}：${value}`),
       myUrl ? `マイエントリー：${myUrl}` : '',
     ].filter(Boolean).join('\n'),
