@@ -1091,6 +1091,7 @@
             await CIQSupabaseAPI.updateProject(projectId, { disclosure_enabled: enabled });
             updateDisclosureOpenStatus();
             showAdminToast(enabled ? '成績照会を有効にしました。' : '成績照会を停止しました。', 'success');
+            refreshDisclosureNoticeSection();
         }
 
         function updateDisclosureOpenStatus() {
@@ -1136,6 +1137,72 @@
             });
             updateDisclosureOpenStatus();
             showAdminToast('照会期間を保存しました。', 'success');
+            refreshDisclosureNoticeSection();
+        }
+
+        // ---------- 成績照会のお知らせのメール ----------
+        // 送れるかどうかと、まだ送っていない人数は、サーバーに聞く(参加者が成績を見られる条件と同じ)。
+        let disclosureNoticeSending = false;
+        let disclosureNoticeRefreshSeq = 0;
+        async function refreshDisclosureNoticeSection() {
+            const count = document.getElementById('disclosure-notice-count');
+            const btn = document.getElementById('disclosure-notice-btn');
+            if (!count || !btn || disclosureNoticeSending) return;
+            const seq = ++disclosureNoticeRefreshSeq;
+            btn.disabled = true;
+            count.textContent = '読み込み中…';
+            let text = '';
+            let canSend = false;
+            try {
+                const preview = await CIQSupabaseAPI.sendDisclosureNotices(projectId, { dryRun: true });
+                const pending = Number(preview?.pending) || 0;
+                if (preview?.ready !== true) text = '全問の採点が完了し、成績照会が「照会中」になると送れます。';
+                else if (!pending) text = 'まだ送っていない人はいません。';
+                else { text = `まだ送っていない人は${pending}人です。`; canSend = true; }
+            } catch (e) {
+                text = describeError(e, 'まだ送っていない人数を確認できませんでした。');
+            }
+            // 確認のあいだに、送信か、新しい確認が始まっていたら、古い結果で上書きしない
+            if (disclosureNoticeSending || seq !== disclosureNoticeRefreshSeq) return;
+            count.textContent = text;
+            btn.disabled = !canSend;
+        }
+
+        async function sendDisclosureNotices() {
+            if (disclosureNoticeSending) return;
+            const msg = document.getElementById('disclosure-notice-msg');
+            const btn = document.getElementById('disclosure-notice-btn');
+            const show = (text, type) => setPageMessage(msg, text, type);
+            disclosureNoticeSending = true;
+            if (btn) btn.disabled = true;
+            let sent = 0;
+            let failed = 0;
+            try {
+                const preview = await CIQSupabaseAPI.sendDisclosureNotices(projectId, { dryRun: true });
+                const pending = Number(preview?.pending) || 0;
+                if (preview?.ready !== true || !pending) return;
+                if (!(await showConfirm(`${pending}人に、成績照会のお知らせのメールを送ります。よろしいですか？`, '送る'))) return;
+                let after = null;
+                for (;;) {
+                    show(`送っています… ${sent + failed} / ${pending}`, 'info');
+                    const result = await CIQSupabaseAPI.sendDisclosureNotices(projectId, { afterEntryNumber: after });
+                    sent += Number(result?.sent) || 0;
+                    failed += Number(result?.failed) || 0;
+                    const last = result?.lastEntryNumber ?? null;
+                    // 受付番号が進まないときは、同じところを繰り返さないように止める
+                    if (!result?.remaining || last === null || last === after) break;
+                    after = last;
+                }
+                show(failed
+                    ? `${sent}人に送りました。${failed}人には送れませんでした。もう一度押すと、送れなかった人にだけ送ります。`
+                    : `${sent}人に送りました。`, failed ? 'error' : 'success');
+            } catch (e) {
+                const reason = describeError(e, 'お知らせのメールを送れませんでした。');
+                show(sent ? `${sent}人に送ったところで止まりました。${reason}` : reason, 'error');
+            } finally {
+                disclosureNoticeSending = false;
+                refreshDisclosureNoticeSection();
+            }
         }
 
         // ============================

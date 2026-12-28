@@ -838,6 +838,15 @@ const CIQSupabaseAPI = {
         });
     },
 
+    // 運営: 成績照会のお知らせのメール。dryRun なら、送れるかどうか(ready)と人数だけ。afterEntryNumber より後ろの受付番号だけを送る
+    async sendDisclosureNotices(projectId, { dryRun = false, afterEntryNumber = null } = {}) {
+        return this.invokeAuthedFunction('send-email', {
+            type: 'disclosure_notices',
+            projectId,
+            data: { dryRun, ...(afterEntryNumber === null ? {} : { afterEntryNumber }) },
+        });
+    },
+
     async processPromotionNotices(projectId) {
         return this.invokeAuthedFunction('send-email', { type: 'process_promotions', projectId });
     },

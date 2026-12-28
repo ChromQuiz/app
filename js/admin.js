@@ -190,6 +190,7 @@
                 'rotate-project-key': rotateProjectKey,
                 'retry-promotion-notices': retryPromotionNotices,
                 'send-name-reentry-requests': sendNameReentryRequests,
+                'send-disclosure-notices': sendDisclosureNotices,
                 'delete-project-icon': deleteProjectIcon,
             };
             document.querySelectorAll('[data-action]').forEach((el) => {
@@ -803,7 +804,7 @@
                 }
             }
             // 集計タブは毎回更新
-            if (tabId === 'tab-stats') updateStatsView();
+            if (tabId === 'tab-stats') { updateStatsView(); refreshDisclosureNoticeSection(); }
             updateAdminOverview();
             activeBtn?.focus?.({ preventScroll: true });
         }

@@ -6,6 +6,7 @@ import { logServiceEvent } from '../_shared/audit.ts';
 import { getBearerToken, requireAdminMember } from '../_shared/project_key.ts';
 import { processPromotionNotices } from '../_shared/promotion_notice.ts';
 import { formatReentryDeadline, NAME_REENTRY_TEMPLATE, NameReentryKeyError, processNameReentryRequests } from '../_shared/name_reentry_mail.ts';
+import { DISCLOSURE_NOTICE_TEMPLATE, DisclosureNoticeKeyError, DisclosureNoticeNotReadyError, processDisclosureNotices } from '../_shared/disclosure_notice_mail.ts';
 import { clientIp, clientIpHash, enforceIpRateLimit, enforceProjectDailyEmailCap, RateLimitError } from '../_shared/rate_limit.ts';
 import { emailHashFromNormalized, issueEmailVerifiedToken, verifyEmailVerifiedToken } from '../_shared/email_verify.ts';
 import { ParticipantHashConfigError, pepperHash } from '../_shared/participant_hash.ts';
@@ -330,6 +331,34 @@ function nameReentryRequest(data: Record<string, unknown>): EmailTemplate {
       notes.join('\n'),
       `${name} 実行委員会`,
     ].filter(Boolean).join('\n\n'),
+  };
+}
+
+// 成績照会のお知らせ。見るかどうかは本人の自由なので、お願いや期限の注意の形にしない。
+// 点数と順位は載せない(マイエントリーにログインして見る)。期間の終了が未設定なら、照会期間の行は出さない。
+function disclosureNotice(data: Record<string, unknown>): EmailTemplate {
+  const name = projectName(data);
+  const entryNumber = String(data.entryNumber || '');
+  const deadline = String(data.deadline || '');
+  const myUrl = String(data.myUrl || '');
+  const thanks = `${name}にご参加いただき、ありがとうございました。`;
+  const message = '成績照会を開始しました。点数と順位を、マイエントリーからご覧いただけます。';
+  const rows: Array<[string, string]> = [['受付番号', entryNumber]];
+  if (deadline) rows.push(['照会期間', `${deadline}まで`]);
+  return {
+    subject: `【${name}】成績照会のお知らせ（No.${entryNumber}）`,
+    html: mailShell(name, `
+      ${mailText(thanks)}
+      ${mailText(message, 'margin-bottom:16px;')}
+      ${mailRows(rows)}
+      ${mailButtons('マイエントリー', myUrl)}
+    `),
+    text: [
+      thanks,
+      message,
+      ...rows.map(([label, value]) => `${label}：${value}`),
+      myUrl ? `マイエントリー：${myUrl}` : '',
+    ].filter(Boolean).join('\n'),
   };
 }
 
@@ -671,6 +700,63 @@ Deno.serve(withCors(async (req) => {
         return jsonResponse({ ok: true, ...result });
       } catch (error) {
         if (error instanceof NameReentryKeyError) {
+          return jsonResponse({ error: '大会の鍵を読めないため、宛先を確かめられません。管理画面を開き直してから、もう一度お試しください。' }, 409);
+        }
+        throw error;
+      }
+    }
+
+    if (type === 'disclosure_notices') {
+      // 成績照会のお知らせ。呼べるのは、その大会の所有者・管理者だけ。dryRun なら、送れるかどうかと人数だけを返す。
+      const supabase = createServiceClient();
+      const scopeProjectId = String(projectId ?? '').trim();
+      if (!scopeProjectId) return jsonResponse({ error: '大会情報を取得できませんでした。ページを再読み込みして、もう一度お試しください。' }, 400);
+      let member;
+      try {
+        member = await requireAdminMember(supabase, scopeProjectId, getBearerToken(req));
+      } catch {
+        return jsonResponse({ error: 'この操作の権限がありません。' }, 403);
+      }
+      const dryRun = data?.dryRun === true;
+      const afterRaw = Number(data?.afterEntryNumber);
+      const myUrl = myEntryUrl((Deno.env.get('CIQ_SITE_URL') || '').trim(), scopeProjectId);
+      try {
+        const result = await processDisclosureNotices(supabase, {
+          projectId: scopeProjectId,
+          dryRun,
+          afterEntryNumber: Number.isFinite(afterRaw) ? afterRaw : undefined,
+          send: async (item) => {
+            await recordAndSend({
+              projectId: item.projectId,
+              entryId: item.entryId,
+              recipientHash: await pepperHash(await sha256Hex(item.email)),
+              template: DISCLOSURE_NOTICE_TEMPLATE,
+              to: item.email,
+              message: disclosureNotice({
+                projectName: item.projectName,
+                entryNumber: String(item.entryNumber).padStart(3, '0'),
+                deadline: formatReentryDeadline(item.deadline),
+                myUrl,
+              }),
+            });
+          },
+        });
+        if (!dryRun && (result.sent || result.failed)) {
+          await logServiceEvent(supabase, {
+            projectId: scopeProjectId,
+            action: 'disclosure_notices_sent',
+            actorKind: 'staff',
+            actorUserId: member.user_id,
+            actorMemberId: member.id,
+            afterData: { sent: result.sent, failed: result.failed },
+          });
+        }
+        return jsonResponse({ ok: true, ...result });
+      } catch (error) {
+        if (error instanceof DisclosureNoticeNotReadyError) {
+          return jsonResponse({ error: '全問の採点が完了し、成績照会が「照会中」になると送れます。' }, 409);
+        }
+        if (error instanceof DisclosureNoticeKeyError) {
           return jsonResponse({ error: '大会の鍵を読めないため、宛先を確かめられません。管理画面を開き直してから、もう一度お試しください。' }, 409);
         }
         throw error;
