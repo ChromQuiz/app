@@ -1481,7 +1481,7 @@ Rollback: 前の定義は 202612260002 にある。戻すときは、新しい m
 
 ## 成績照会のお知らせのメール（2026-12-28・親計画外）
 ```
-Status  : 実装済み・本番は未反映 — 2026-12-28（send-email の配置と、画面の公開が要る。migration は無い）
+Status  : send-email を本番に配置済み（v9・2026-12-28）。画面は main へのマージで公開。migration は無い
 Evidence:
   - 権限       : `disclosure_notices` を呼べるのは、その大会の所有者・管理者だけ。
   - 条件       : disclose-result と同じ条件（照会中・全問が完了）を、送るときにサーバーが確かめる。満たさなければ 409。
@@ -1489,6 +1489,7 @@ Evidence:
   - 二重送信   : `email_events` に送信待ち・送信済みのこのメールがある人は飛ばす（一覧を作るときと、送る直前）。
   - 監査ログ   : `disclosure_notices_sent`（人数だけ）。
   - テスト     : tests/disclosure_notice_mail.test.mjs
+  - 本番       : 配置したコードがリポジトリと一致。ログインなしの `disclosure_notices` は 403。
   - 未確認     : 本番での送信。
 Rollback: send-email と画面を、前の版に戻す。
 Notes   : 送信の途中で関数が止まると「送信待ち」のまま残り、その人は送信済みとして数える（二重送信を防ぐほうを優先）。
